@@ -6,7 +6,7 @@
 		"build": {
 			"cache": false,
 			"dependsOn": ["^export", "generate", "variant:prepare"],
-			"env": ["VITE_API_URL", "VITE_APP_URL", "VITE_OTEL_ENABLED"],
+			"env": ["VITE_API_URL", "VITE_APP_URL", "VITE_CDN_URL", "VITE_OTEL_ENABLED"],
 			"inputs": ["$TURBO_DEFAULT$", "!src/**/generated/**"],
 			"outputLogs": "new-only",
 			"outputs": ["build/**", "dist/**", "out/**", ".next/**", "!.next/cache/**"],

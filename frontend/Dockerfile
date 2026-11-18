@@ -24,12 +24,14 @@ WORKDIR /app
 # Vite inlines VITE_* vars at build time, so they must be present here.
 ARG VITE_API_URL=http://localhost:3333
 ARG VITE_APP_URL=http://localhost:3000
+ARG VITE_CDN_URL
 ARG VARIANT
 ENV VARIANT=${VARIANT}
 ARG NODE_ENV=production
 
 ENV VITE_API_URL=${VITE_API_URL}
 ENV VITE_APP_URL=${VITE_APP_URL}
+ENV VITE_CDN_URL=${VITE_CDN_URL}
 ENV NODE_ENV=${NODE_ENV}
 
 COPY . .
