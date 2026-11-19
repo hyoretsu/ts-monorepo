@@ -50,7 +50,7 @@
       },
       "devDependencies": {
         "@elysiajs/cors": "^1.4.2",
-        "@hyoretsu/configs": "^1.2.33",
+        "@hyoretsu/configs": "^1.2.38",
         "@opentelemetry/api": "^1.10.0",
         "@opentelemetry/context-async-hooks": "^3.0.0",
         "@opentelemetry/core": "^3.0.0",
@@ -109,7 +109,7 @@
         "zustand": "^5.0.14",
       },
       "devDependencies": {
-        "@hyoretsu/configs": "^1.2.33",
+        "@hyoretsu/configs": "^1.2.38",
         "@playwright/test": "^1.58.0",
         "@tailwindcss/postcss": "^4.3.0",
         "@tanstack/router-devtools": "^1.167.0",
@@ -133,7 +133,7 @@
     "packages/domain": {
       "name": "@template/domain",
       "devDependencies": {
-        "@hyoretsu/configs": "^1.2.33",
+        "@hyoretsu/configs": "^1.2.38",
         "typescript": "^6.0.3",
       },
     },
@@ -171,7 +171,7 @@
         "pg": "^8.21.0",
       },
       "devDependencies": {
-        "@hyoretsu/configs": "^1.2.33",
+        "@hyoretsu/configs": "^1.2.38",
         "@types/node": "^25.9.1",
         "@types/pg": "8.20.4",
         "prisma": "8.0.0-rc.29",

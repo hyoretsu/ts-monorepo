@@ -40,7 +40,7 @@
 	},
 	"devDependencies": {
 		"@elysiajs/cors": "^1.4.2",
-		"@hyoretsu/configs": "^1.2.33",
+		"@hyoretsu/configs": "^1.2.38",
 		"@types/bun": "^1.3.14",
 		"@types/http-status-codes": "^1.2.0",
 		"@types/node": "^25.9.1",
