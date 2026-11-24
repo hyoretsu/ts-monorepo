@@ -15,6 +15,12 @@
 				"invalidCredentials": "Use any email and a password with at least 6 characters."
 			}
 		},
+		"desktopUpdate": {
+			"available": "Version {{version}} is available.",
+			"error": "Could not update the app. Try again.",
+			"install": "Update and restart",
+			"installing": "Updating..."
+		},
 		"home": {
 			"auth": {
 				"description": "Backed by a persisted Zustand store.",

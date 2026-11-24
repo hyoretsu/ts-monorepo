@@ -13,5 +13,10 @@ pub fn run() {
             let _ = window.set_focus();
         }
     }));
+    // In-app updates are desktop-only; mobile updates go through the stores.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let builder = builder
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build());
     builder.run(tauri::generate_context!()).expect("error while running application");
 }
