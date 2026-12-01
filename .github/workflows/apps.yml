@@ -1,167 +1,33 @@
-name: CD
+name: Apps
 
+# Native apps for one channel, called by beta.yml and stable.yml. Plans the platforms and version, builds each
+# platform, publishes the GitHub release (and the updater mirror) and uploads the Android bundle to Google Play.
 on:
-  push:
-    branches: [main, master]
-    tags: ["v*"]
-    # A push touching only these paths cannot change an image: skip the run entirely.
-    paths-ignore:
-      - "**/*.md"
-      - docs/**
-      - plans/**
-      - observability/**
-      - .agents/**
-      - .claude/**
-      - .codex/**
-      - .serena/**
-  workflow_dispatch:
+  workflow_call:
     inputs:
-      target:
-        description: Images to publish
-        type: choice
-        options: [none, all, backend, worker, frontend]
-        default: all
+      channel:
+        description: beta or stable
+        type: string
+        required: true
       platform:
-        description: Platforms to build (publishing requires all)
-        type: choice
-        options: [none, all, desktop, android, ios]
-        default: none
+        description: all, desktop, android or ios (publishing needs all)
+        type: string
+        default: all
       publish:
-        description: Publish complete release (select its existing version tag as ref)
+        description: Publish the release and the Google Play upload; otherwise only Actions artifacts
         type: boolean
         default: false
       variants:
         description: "Template variants, comma-separated; empty uses VARIANTS"
         type: string
-        required: false
+        default: ""
 
 permissions:
   contents: read
 
-# Publishing runs are never cancelled, and neither are image publications: cancelling
-# one midway would leave the mutable `latest` tag and the registry cache half-updated.
-# Only build-only app dispatches without images are disposable, so a newer one supersedes
-# them; separate groups keep them from ever cancelling a publication. Pushes that arrive
-# meanwhile collapse into one pending run, and `detect` diffs against the last successful
-# run, so no commit's changes are skipped by the collapse.
-concurrency:
-  group: cd-${{ github.ref }}-${{ github.event_name == 'push' || inputs.publish || inputs.target != 'none' }}
-  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish && inputs.target == 'none' }}
-
 jobs:
-  detect:
-    # Images are built from branch pushes and manual dispatches, never for version tags.
-    if: github.ref_type != 'tag' && inputs.target != 'none'
-    # Planning only: the 1-vCPU runner costs a third of ubuntu-latest.
-    runs-on: ubuntu-slim
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-bun
-        with:
-          ignore-scripts: "true"
-      # Diff against the last commit a run of this workflow completed for, not just the
-      # previous push: runs superseded while queued would otherwise lose their changes.
-      # No usable base (first run, rewritten history) plans every package.
-      - name: Compute affected packages
-        id: affected
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EVENT_BEFORE: ${{ github.event.before }}
-        run: |
-          base=$(gh run list --workflow "$GITHUB_WORKFLOW" --branch "$GITHUB_REF_NAME" --event push --status success --limit 1 --json headSha --jq '.[0].headSha // empty' || true)
-          base=${base:-$EVENT_BEFORE}
-          if [ -n "$base" ] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            base=
-          fi
-          echo "tasks=$(bun scripts/affected-packages.ts "$base" build)" >> "$GITHUB_OUTPUT"
-      - name: Plan image matrix
-        id: plan
-        env:
-          TASKS: ${{ steps.affected.outputs.tasks }}
-          TARGET: ${{ inputs.target || 'affected' }}
-          REQUESTED_VARIANTS: ${{ inputs.variants }}
-          VARIANTS: ${{ vars.VARIANTS }}
-        run: python .github/scripts/plan-cd.py
-
-  images:
-    name: Image / ${{ matrix.service }}${{ matrix.variant.suffix }}
-    needs: detect
-    if: needs.detect.result == 'success' && needs.detect.outputs.matrix != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      matrix:
-        include: ${{ fromJSON(needs.detect.outputs.matrix) }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - name: Validate production web URLs
-        if: matrix.service == 'frontend'
-        env:
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
-          VITE_APP_URL: ${{ vars.VITE_APP_URL }}
-        run: python .github/scripts/validate-build-urls.py
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-      - name: Image metadata
-        id: meta
-        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
-        with:
-          images: ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}
-          tags: |
-            type=raw,value=latest,enable=${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-            type=sha,format=long
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and publish
-        id: build
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
-        with:
-          context: .
-          file: ${{ matrix.dockerfile }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            NODE_ENV=production
-            VITE_API_URL=${{ vars.VITE_API_URL }}
-            VITE_APP_URL=${{ vars.VITE_APP_URL }}
-            VITE_CDN_URL=${{ vars.VITE_CDN_URL }}
-            VARIANT=${{ matrix.variant.slug }}
-            BRANDING_REVISION=${{ github.run_id }}-${{ github.run_attempt }}
-          secrets: DATABASE_URL=${{ secrets.DATABASE_URL }}
-          # Registry cache lives as an image in GHCR: no 10 GB GitHub cache quota to evict
-          # it, and layers are shared by every branch. GHA cache is read as a warm fallback.
-          cache-from: |
-            type=registry,ref=ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}:buildcache
-            type=gha,scope=${{ matrix.service }}${{ matrix.variant.suffix }}
-          cache-to: type=registry,ref=ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd
-      - name: Publication summary
-        env:
-          IMAGE: ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: printf 'Published `%s@%s` from `%s`\n' "$IMAGE" "$DIGEST" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-
-  # ---- Native apps (version tags and manual dispatch) ----
-
   plan:
     name: App plan
-    # Native apps build only for version tags and manual dispatches that select a platform.
-    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.platform != 'none')
     runs-on: ubuntu-slim
     timeout-minutes: 10
     env:
@@ -173,15 +39,22 @@ jobs:
       publish: ${{ steps.plan.outputs.publish }}
       tag: ${{ steps.plan.outputs.tag }}
       version: ${{ steps.plan.outputs.version }}
+      base: ${{ steps.plan.outputs.base }}
+      channel: ${{ steps.plan.outputs.channel }}
+      track: ${{ steps.plan.outputs.track }}
+      android: ${{ steps.plan.outputs.android }}
       name: ${{ steps.plan.outputs.name }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - name: Plan platforms and validate release version
+      - name: Plan platforms and version
         id: plan
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CD_MODE: apps
-          PLATFORM: ${{ inputs.platform || 'all' }}
-          PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+          CHANNEL: ${{ inputs.channel }}
+          PLATFORM: ${{ inputs.platform }}
+          PUBLISH: ${{ inputs.publish }}
+          BETA_PLATFORMS: ${{ vars.BETA_APP_PLATFORMS }}
           REQUESTED_VARIANTS: ${{ inputs.variants }}
           VARIANTS: ${{ vars.VARIANTS }}
         run: python .github/scripts/plan-cd.py
@@ -201,8 +74,8 @@ jobs:
                   if not os.environ[key]:
                       raise SystemExit(f'{key} required for a signed Android release')
           PYTHON
-      - name: Reject an already published version
-        if: steps.plan.outputs.publish == 'true'
+      - name: Reject an already published stable version
+        if: steps.plan.outputs.publish == 'true' && steps.plan.outputs.channel == 'stable'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.plan.outputs.tag }}
@@ -219,6 +92,7 @@ jobs:
   native:
     name: App / ${{ matrix.platform }}${{ matrix.variant.suffix }}
     needs: plan
+    if: needs.plan.outputs.matrix != '[]'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -241,6 +115,8 @@ jobs:
       CARGO_TARGET_DIR: ${{ github.workspace }}/frontend/src-tauri/target
       PLATFORM: ${{ matrix.platform }}
       EXPECTED_VERSION: ${{ needs.plan.outputs.version }}
+      BASE_VERSION: ${{ needs.plan.outputs.base }}
+      CHANNEL: ${{ needs.plan.outputs.channel }}
     defaults:
       run:
         shell: bash
@@ -332,7 +208,7 @@ jobs:
           rm -f frontend/src-tauri/gen/android/keystore.properties "$RUNNER_TEMP/release.p12"
 
   release:
-    name: Publish complete app release
+    name: Publish ${{ needs.plan.outputs.channel }} app release
     needs: [plan, native]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-slim
@@ -349,8 +225,11 @@ jobs:
         env:
           MATRIX: ${{ needs.plan.outputs.matrix }}
           EXPECTED_VERSION: ${{ needs.plan.outputs.version }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
         run: python .github/scripts/prepare-release.py
-      - name: Publish assets through a draft release
+      # Stable: an immutable `vX.Y.Z` release, published through a draft so it is all or nothing.
+      - name: Publish stable release through a draft
+        if: needs.plan.outputs.channel == 'stable'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.plan.outputs.tag }}
@@ -367,30 +246,91 @@ jobs:
             gh release delete-asset "$TAG" "$asset" --yes
           done < "$RUNNER_TEMP/old-assets"
           gh release upload "$TAG" release-assets/*
-          if [[ "$TAG" == *-* ]]; then
-            gh release edit "$TAG" --draft=false --prerelease --latest=false
-          else
-            gh release edit "$TAG" --draft=false --latest
+          gh release edit "$TAG" --draft=false --latest
+          # Beta installs graduate to the stable build: the beta channel's GitHub manifest serves it too.
+          if gh release view beta >/dev/null 2>&1; then
+            gh release upload beta release-assets/updater-*.json --clobber
           fi
           printf 'Published [%s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$TAG" "$GITHUB_REPOSITORY" "$TAG" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-      # Optional CDN mirror so installed apps can update from a private repository. Stable releases only,
-      # mirroring GitHub's "latest". Failure never undoes the release: apps fall back to the GitHub manifest.
+      # Beta: one rolling prerelease named `beta`, recreated for every main build.
+      - name: Publish rolling beta prerelease
+        if: needs.plan.outputs.channel == 'beta'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          TITLE: ${{ needs.plan.outputs.name }} beta
+        run: |
+          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$TAG" --target "$GITHUB_SHA" --draft --prerelease --title "$TITLE" \
+            --notes "Beta build \`$VERSION\` from $GITHUB_SHA. Not a stable release."
+          gh release upload "$TAG" release-assets/*
+          gh release edit "$TAG" --draft=false --prerelease --latest=false
+          printf 'Published [beta %s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$VERSION" "$GITHUB_REPOSITORY" "$TAG" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      # Optional CDN mirror so installed apps can update from a private repository. Failure never undoes the
+      # release: apps fall back to the GitHub manifest.
       - name: Mirror updater to CDN
-        if: ${{ !contains(needs.plan.outputs.tag, '-') }}
         continue-on-error: true
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
           AWS_DEFAULT_REGION: auto
           AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
           CDN_URL: ${{ vars.VITE_CDN_URL }}
+          CHANNEL: ${{ needs.plan.outputs.channel }}
           S3_BUCKET: ${{ vars.S3_BUCKET }}
           S3_ENDPOINT: ${{ vars.S3_ENDPOINT }}
           S3_PREFIX: ${{ vars.S3_PREFIX }}
         run: python .github/scripts/publish-updater-cdn.py
 
+  # The Play bundle comes from this same run and is uploaded right after the release: nothing to
+  # promote later, and no artifact can expire before it is used. Beta -> `beta` track, stable -> `production`
+  # (add required reviewers to the `google-play-production` environment to gate it).
+  play:
+    name: Google Play${{ matrix.variant.suffix }} / ${{ needs.plan.outputs.track }}
+    needs: [plan, release]
+    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.android != '[]' && vars.GOOGLE_PLAY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: google-play-${{ needs.plan.outputs.track }}
+    # Uploads serialize across tags and branches; a beta never races a stable upload.
+    concurrency:
+      group: google-play-${{ github.repository }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.android) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: app-android${{ matrix.variant.suffix }}
+          path: android
+      - name: Verify the signed store bundle
+        id: verify
+        env:
+          EXPECTED_VERSION: ${{ needs.plan.outputs.version }}
+          EXPECTED_VARIANT: ${{ matrix.variant.slug }}
+        run: python .github/scripts/verify-play.py
+      - uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ steps.verify.outputs.identifier }}
+          releaseFiles: android/store/*.aab
+          track: ${{ needs.plan.outputs.track }}
+          status: completed
+      - name: Upload summary
+        env:
+          PACKAGE: ${{ steps.verify.outputs.identifier }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          TRACK: ${{ needs.plan.outputs.track }}
+          BUILD_NUMBER: ${{ steps.verify.outputs.build-number }}
+        run: printf 'Uploaded `%s` version `%s` (%s) to `%s`\n' "$PACKAGE" "$VERSION" "$BUILD_NUMBER" "$TRACK" >> "$GITHUB_STEP_SUMMARY"
+
   summary:
     name: App delivery summary
-    needs: [plan, native, release]
+    needs: [plan, native, release, play]
     if: always() && needs.plan.result != 'skipped'
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -400,6 +340,8 @@ jobs:
           PLAN: ${{ needs.plan.result }}
           BUILDS: ${{ needs.native.result }}
           RELEASE: ${{ needs.release.result }}
-          TAG: ${{ needs.plan.outputs.tag }}
+          PLAY: ${{ needs.play.result }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          CHANNEL: ${{ needs.plan.outputs.channel }}
         run: |
-          printf 'Commit: `%s`\n\nVersion: `%s`\n\nPlan: %s\n\nBuilds: %s\n\nPublication: %s\n' "$GITHUB_SHA" "$TAG" "$PLAN" "$BUILDS" "$RELEASE" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Commit: `%s`\n\nChannel: %s\n\nVersion: `%s`\n\nPlan: %s\n\nBuilds: %s\n\nPublication: %s\n\nGoogle Play: %s\n' "$GITHUB_SHA" "$CHANNEL" "$VERSION" "$PLAN" "$BUILDS" "$RELEASE" "$PLAY" >> "$GITHUB_STEP_SUMMARY"

@@ -2,7 +2,7 @@ name: template-production
 x-runtime: &runtime
   env_file: .env
   restart: unless-stopped
-x-backend-image: &backend-image ${BACKEND_IMAGE:-ghcr.io/owner/repository_backend:latest}
+x-backend-image: &backend-image ${BACKEND_IMAGE:-ghcr.io/owner/repository_backend:${IMAGE_TAG:-stable}}
 x-after-migrate: &after-migrate
   depends_on:
     migrate:

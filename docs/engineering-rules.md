@@ -33,7 +33,7 @@ This test helper is not operator authorization. Adopting a developer, shared or 
 
 ## Continuous delivery
 
-See [CD configuration and release guide](development/cd.md) for image matrices,
+version-tagged stable releases, beta builds from main, iOS signing and Google Play uploads.
 version-tagged native releases, iOS signing and explicit Google Play promotion.
 Keep app publication downstream of all selected platform builds and preserve
 variant isolation in the template.
