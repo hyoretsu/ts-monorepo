@@ -3,7 +3,6 @@ import { type ComponentProps, createContext, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { LuX } from "react-icons/lu";
 import { Button } from "@/components/ui/Button";
-import { DialogBody } from "@/components/ui/DialogBody";
 import { useDialogHistory } from "@/hooks/use-dialog-history";
 import { useRouteDismissableOpen } from "@/hooks/use-route-dismissable-open";
 import { useScrollBoundary } from "@/hooks/use-scroll-boundary";
@@ -200,7 +199,6 @@ function DialogDescription({ className, ...props }: ComponentProps<typeof Dialog
 
 export {
 	Dialog,
-	DialogBody,
 	DialogClose,
 	DialogContent,
 	DialogDescription,

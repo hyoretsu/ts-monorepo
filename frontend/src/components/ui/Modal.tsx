@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "./Dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./Dialog";
+import { DialogBody } from "./DialogBody";
 export function Modal({
 	isOpen,
 	onClose,
