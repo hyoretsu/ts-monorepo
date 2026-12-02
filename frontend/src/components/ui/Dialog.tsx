@@ -17,7 +17,7 @@ const DialogStackContext = createContext<{
 const DialogContentContext = createContext({ showCloseButton: true });
 
 function Dialog({ modal = false, ...props }: ComponentProps<typeof DialogPrimitive.Root>) {
-	const openProps = useRouteDismissableOpen(props);
+	const openProps = useRouteDismissableOpen(props, { dismissOnDialogChange: false });
 	const stack = useDialogHistory(openProps.open, openProps.onOpenChange);
 	return (
 		<DialogStackContext.Provider value={stack}>

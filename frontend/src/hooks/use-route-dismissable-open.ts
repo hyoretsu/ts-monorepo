@@ -1,16 +1,20 @@
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
+import { getDialogHistory } from "@/lib/dialog-history";
 
-export function useRouteDismissableOpen({
-	open,
-	defaultOpen = false,
-	onOpenChange,
-}: {
-	open?: boolean;
-	defaultOpen?: boolean;
-	onOpenChange?: (open: boolean) => void;
-}) {
+export function useRouteDismissableOpen(
+	{
+		open,
+		defaultOpen = false,
+		onOpenChange,
+	}: {
+		open?: boolean;
+		defaultOpen?: boolean;
+		onOpenChange?: (open: boolean) => void;
+	},
+	{ dismissOnDialogChange = true }: { dismissOnDialogChange?: boolean } = {},
+) {
 	const router = useRouter({ warn: false });
 	const [internalOpen, setInternalOpen] = useState(defaultOpen);
 	const changeOpen = useCallback(
@@ -29,6 +33,16 @@ export function useRouteDismissableOpen({
 			flushSync(() => changeOpen(false));
 		});
 	}, [router, isOpen, changeOpen]);
+
+	useLayoutEffect(() => {
+		if (!router || !isOpen || !dismissOnDialogChange) return;
+		const dialogs = getDialogHistory(router.history);
+		const opened = dialogs.signature();
+		// A popup that launched a dialog (or outlived one) must not stay open when the dialog stack changes.
+		return router.history.subscribe(() => {
+			if (dialogs.signature() !== opened) changeOpen(false);
+		});
+	}, [router, isOpen, dismissOnDialogChange, changeOpen]);
 
 	return { onOpenChange: changeOpen, open: isOpen };
 }

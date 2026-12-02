@@ -27,7 +27,8 @@ export function createDialogHistory(history: RouterHistory, preserveScroll?: () 
 		// Closed dialogs must not leave dead steps when traversing page history.
 		if (current.length && !current.some(id => dialogs.has(id))) {
 			if (action.type === "BACK" || (action.type === "GO" && action.index < 0)) history.back();
-			else if (action.type === "FORWARD" || (action.type === "GO" && action.index > 0)) history.forward();
+			else if (action.type === "FORWARD" || (action.type === "GO" && action.index > 0))
+				history.forward();
 		}
 	});
 
@@ -67,6 +68,8 @@ export function createDialogHistory(history: RouterHistory, preserveScroll?: () 
 			});
 			history.flush();
 		},
+		/** Changes whenever a dialog opens or closes. */
+		signature: () => stack(history).join("|"),
 	};
 }
 
