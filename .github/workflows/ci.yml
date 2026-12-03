@@ -38,7 +38,7 @@ jobs:
       variants: ${{ steps.variants.outputs.variants }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # Need the base commit present to diff the PR against it.
           fetch-depth: 0
@@ -113,7 +113,7 @@ jobs:
         package: ${{ fromJSON(needs.detect.outputs.build-packages) }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Build
         uses: hyoretsu/gh-actions/build@main
@@ -136,7 +136,7 @@ jobs:
         variant: ${{ fromJSON(needs.detect.outputs.variants) }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       # Tauri validates the bundle identifier before any beforeBuildCommand runs, so the
       # variant branding (including its native identifier) must be prepared first.
@@ -169,7 +169,7 @@ jobs:
         package: ${{ fromJSON(needs.detect.outputs.tasks)['check-types'] }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Check types
         uses: hyoretsu/gh-actions/check-types@main
@@ -192,7 +192,7 @@ jobs:
         variant: ${{ fromJSON(needs.detect.outputs.variants) }}
         target: ${{ fromJSON(needs.detect.outputs.tests) }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-bun
         with:
           install: "false"
@@ -239,7 +239,7 @@ jobs:
       matrix:
         variant: ${{ fromJSON(needs.detect.outputs.variants) }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-bun
       - name: Cache Playwright browsers
         id: playwright
