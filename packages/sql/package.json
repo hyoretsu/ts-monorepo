@@ -17,7 +17,7 @@
 		"test:e2e": "bun ../../scripts/test-runner.ts sql e2e"
 	},
 	"dependencies": {
-		"@prisma/orm-postgres": "8.0.0-rc.22",
+		"@prisma/orm-postgres": "8.0.0-rc.28",
 		"@template/observability": "workspace:*",
 		"dotenv": "^17.4.2",
 		"elysia": "^1.4.28",
@@ -27,6 +27,6 @@
 		"@hyoretsu/configs": "^1.2.38",
 		"@types/node": "^25.9.1",
 		"@types/pg": "8.20.4",
-		"prisma": "8.0.0-rc.29"
+		"prisma": "8.0.0-rc.40"
 	}
 }
