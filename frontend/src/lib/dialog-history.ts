@@ -62,9 +62,18 @@ export function createDialogHistory(history: RouterHistory, preserveScroll?: () 
 			}
 			dialogs.set(id, { close, href: history.location.href, version: 0 });
 			history.flush();
+			const parentStack = stack(history).filter(value => dialogs.has(value));
+			// Ids left by a reload would make closing this dialog land on a dead entry and go back again.
+			if (parentStack.length !== stack(history).length) {
+				history.replace(history.location.href, {
+					...history.location.state,
+					[stateKey]: parentStack,
+				});
+				history.flush();
+			}
 			history.push(history.location.href, {
 				...history.location.state,
-				[stateKey]: [...stack(history).filter(value => dialogs.has(value)), id],
+				[stateKey]: [...parentStack, id],
 			});
 			history.flush();
 		},
