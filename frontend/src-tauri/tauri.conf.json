@@ -7,6 +7,13 @@
 					"identifier": "main-capability",
 					"permissions": ["core:default", "deep-link:default", "opener:default"],
 					"windows": ["main"]
+				},
+				{
+					"description": "In-app updates (desktop only: the plugins are not compiled on mobile)",
+					"identifier": "desktop-updater",
+					"permissions": ["process:allow-restart", "updater:default"],
+					"platforms": ["linux", "macOS", "windows"],
+					"windows": ["main"]
 				}
 			],
 			"csp": null
