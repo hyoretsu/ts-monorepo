@@ -32,14 +32,21 @@ refuses commits without a complete `sha-<commit>` image set (they never passed C
 never overwrites a version already published. Bump the version again right after releasing:
 until then beta app builds are skipped, because `X.Y.Z-beta.N` would sort below the released `X.Y.Z`.
 
-### Same API for both channels
+### API URL per environment
 
-`VITE_API_URL` is inlined at build time, and a stable image is the very image main built, so beta
-and stable web/apps talk to the **same backend** and keep the backward-compatible migrations the
-next section requires. A separate staging backend would mean building per channel instead of
-retagging: define `VITE_API_URL` as a variable of GitHub environments `beta` and `production` and
-build the frontend image and apps once per environment, or serve the API URL at runtime for the web
-image. Native apps always need a build per environment.
+The web image does not inline the API URL: the frontend reads `window.__APP_CONFIG__` from `/config.js`
+(`frontend/src/lib/runtime-config.ts`), a plain file of constants (`apiUrl`, optional `cdnUrl`) that every deployment
+provides, and falls back to the build-time `VITE_API_URL` / `VITE_CDN_URL`. The image ships an empty
+`frontend/public/config.js`; without a value in production the app throws `apiUrl is not configured` instead of calling
+`localhost`. `frontend/sws.toml` serves `/config.js` with `Cache-Control: no-cache` (scripts are otherwise cached for a
+year), so a changed file takes effect on the next page load.
+
+`compose.production.yaml` bind-mounts `frontend-config.js` (a sample; set your API URL) at `/public/config.js`. On any
+other platform mount the environment's file at the same path.
+
+The same image therefore serves beta and stable against different backends and stable still only retags. Native apps
+cannot read a server file: `apps.yml` keeps inlining `VITE_API_URL`/`VITE_CDN_URL` and needs a build per environment.
+A new key goes in `AppConfig` (`runtime-config.ts`) and in each environment's `config.js`.
 
 ## Migrations on deploy
 

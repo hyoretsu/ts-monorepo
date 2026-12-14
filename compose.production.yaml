@@ -25,3 +25,5 @@ services:
     image: ${FRONTEND_IMAGE:?Set FRONTEND_IMAGE}
     restart: unless-stopped
     ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./frontend-config.js:/public/config.js:ro

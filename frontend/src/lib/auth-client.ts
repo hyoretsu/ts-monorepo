@@ -1,7 +1,8 @@
 import { createAuthClient } from "better-auth/react";
 import { branding } from "./branding";
+import { runtimeConfig } from "./runtime-config";
 export const authClient = createAuthClient({
 	basePath: "/auth",
-	baseURL: branding.apiUrl ?? import.meta.env.VITE_API_URL ?? "http://localhost:3333",
+	baseURL: branding.apiUrl ?? runtimeConfig.apiUrl,
 });
 export type AuthSession = ReturnType<typeof authClient.useSession>;

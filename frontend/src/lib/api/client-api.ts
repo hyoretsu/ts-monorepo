@@ -5,8 +5,9 @@ import {
 } from "@hyoretsu/kubb/client";
 import ky, { type Options } from "ky";
 import { branding } from "../branding";
+import { runtimeConfig } from "../runtime-config";
 
-const apiUrl = branding.apiUrl ?? import.meta.env.VITE_API_URL ?? "http://localhost:3333";
+const apiUrl = branding.apiUrl ?? runtimeConfig.apiUrl;
 
 export type { ResponseConfig, ResponseErrorConfig } from "@hyoretsu/kubb/client";
 export type RequestConfig<TVariables = unknown> = KubbRequestConfig<TVariables> & {
