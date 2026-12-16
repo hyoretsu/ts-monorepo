@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { initializeVisibleViewport } from "./lib/visible-viewport";
 import "@fontsource-variable/inter/index.css";
 import { initializeDeepLinks } from "./lib/deep-links";
+import { installUpdateBeforeLaunch } from "./lib/native-updater";
 import { telemetry } from "./lib/observability";
 import { reactQueryClient } from "./lib/tanstack";
 import { Providers } from "./Providers";
@@ -39,7 +40,10 @@ declare module "@tanstack/react-router" {
 
 void initializeDeepLinks(router);
 
-createRoot(document.getElementById("root")!).render(
+const rootElement = document.getElementById("root")!;
+await installUpdateBeforeLaunch(rootElement);
+
+createRoot(rootElement).render(
 	<StrictMode>
 		<Providers>
 			<RouterProvider router={router} />

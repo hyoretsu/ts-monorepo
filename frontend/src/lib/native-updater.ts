@@ -1,4 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
+import i18n from "@/i18n/config";
 
 export interface PendingUpdate {
 	install: () => Promise<void>;
@@ -22,4 +23,33 @@ export async function checkNativeUpdate(): Promise<PendingUpdate | null> {
 		},
 		version: update.version,
 	};
+}
+
+const LAUNCH_CHECK_TIMEOUT_MS = 5000;
+
+/**
+ * Runs before the UI mounts: installs a pending release and relaunches without asking, so the user never
+ * sees an outdated build. Any failure (offline, no updater config, bad download) resolves quietly and the
+ * app starts normally; the banner remains the fallback for later checks.
+ */
+export async function installUpdateBeforeLaunch(root: HTMLElement): Promise<void> {
+	if (!canUpdateNatively()) return;
+
+	try {
+		const { check } = await import("@tauri-apps/plugin-updater");
+		const update = await check({ timeout: LAUNCH_CHECK_TIMEOUT_MS });
+		if (!update) return;
+
+		root.textContent = i18n.t("desktopUpdate.launching", { ns: "common", version: update.version });
+		root.style.cssText =
+			"display:grid;min-height:100vh;place-items:center;font-family:system-ui,sans-serif";
+		await update.downloadAndInstall();
+		const { relaunch } = await import("@tauri-apps/plugin-process");
+		await relaunch();
+		// Windows exits inside the installer; keep the splash until the process goes away.
+		await new Promise(() => {});
+	} catch {
+		root.textContent = "";
+		root.removeAttribute("style");
+	}
 }

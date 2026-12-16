@@ -19,7 +19,8 @@
 			"available": "Version {{version}} is available.",
 			"error": "Could not update the app. Try again.",
 			"install": "Update and restart",
-			"installing": "Updating..."
+			"installing": "Updating...",
+			"launching": "Updating to version {{version}}..."
 		},
 		"home": {
 			"auth": {
