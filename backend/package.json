@@ -7,7 +7,7 @@
 		"build": "bun scripts/build.ts",
 		"check-types": "bun check",
 		"dev": "bun run --parallel dev:api dev:worker",
-		"export": "bun ./src/generateOpenApi.ts",
+		"export": "bun ./src/generateOpenApi.ts && bun scripts/export-lambda.ts",
 		"start": "NODE_ENV=production bun dist/main.js",
 		"dev:api": "bun --preload ./scripts/otel-preload.ts --watch src/main.ts",
 		"dev:worker": "bun --preload ./scripts/otel-preload.ts --watch src/worker.ts",
@@ -17,12 +17,16 @@
 		"variant:prepare": "bun ../scripts/prepare-variant.ts"
 	},
 	"dependencies": {
+		"@aws-sdk/client-sqs": "^3.1192.0",
 		"@elysiajs/openapi": "^1.4.15",
 		"@elysiajs/static": "^1.4.10",
 		"@hyoretsu/utils": "^1.18.1",
 		"@react-email/components": "^1.0.12",
 		"@sinclair/typebox": "^0.34.49",
+		"@template/domain": "workspace:*",
+		"@template/observability": "workspace:*",
 		"@types/nodemailer": "^8.0.0",
+		"amqplib": "^0.10.9",
 		"better-auth": "^1.6.14",
 		"elysia": "^1.4.28",
 		"elysia-ip": "^1.1.0",
@@ -33,10 +37,7 @@
 		"permix": "^3.8.1",
 		"react": "^19.2.7",
 		"react-dom": "^19.2.7",
-		"sql": "workspace:*",
-		"amqplib": "^0.10.9",
-		"@template/domain": "workspace:*",
-		"@template/observability": "workspace:*"
+		"sql": "workspace:*"
 	},
 	"devDependencies": {
 		"@elysiajs/cors": "^1.4.2",

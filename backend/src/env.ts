@@ -62,6 +62,7 @@ export const envSchema = t.Object({
 			default: path.resolve(__dirname, "..", "static"),
 		}),
 	),
+	WEBHOOK_QUEUE_URL: t.Optional(t.String({ format: "uri" })),
 });
 
 declare global {

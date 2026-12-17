@@ -28,7 +28,7 @@
 			"env": ["DATABASE_URL"],
 			"inputs": ["$TURBO_DEFAULT$", "!src/**/generated/**"],
 			"outputLogs": "new-only",
-			"outputs": ["out/**"],
+			"outputs": ["out/**", "out/lambda/**"],
 		},
 		"frontend#generate": {
 			"dependsOn": ["^export"],
