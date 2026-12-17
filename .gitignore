@@ -68,3 +68,6 @@ frontend/public/branding/
 
 # Git worktrees
 .claude/worktrees/
+
+# Decrypted SOPS output: only *.enc.* files are committed (docs/development/secrets.md)
+*.dec.*
