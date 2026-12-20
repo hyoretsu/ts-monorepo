@@ -71,3 +71,6 @@ frontend/public/branding/
 
 # Decrypted SOPS output: only *.enc.* files are committed (docs/development/secrets.md)
 *.dec.*
+
+# Per-person SOPS variables (docs/development/secrets.md)
+local.enc.env

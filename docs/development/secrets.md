@@ -75,6 +75,12 @@ per-person variables (database URLs, ports, local flags) in `.env` / `.env.examp
 
 Other commands that need the variables run the same way: `sops-run dev.enc.env -- bun run <script>`.
 
+Each package may also have an untracked, gitignored `local.enc.env` beside `dev.enc.env` (encrypted with the same personal
+age key) holding per-person variables. `sops-run` loads it automatically when present and silently skips it otherwise; it
+is layered over the explicit files, so it wins over `dev.enc.env`. Use `-l/--local <path>` (repeatable) for other local
+files and `--no-local` to skip them. `sops-run` spawns its command without a shell, so keep `&&` chains outside it or wrap
+them with `sh -c "..."`.
+
 ## GitHub Actions
 
 `.github/actions/sops-env` installs a pinned, checksum-verified SOPS, decrypts `.github/secrets/<channel>.enc.yaml`
