@@ -6,7 +6,7 @@
 	"scripts": {
 		"build": "vite build && bun check -b",
 		"check-types": "bun check",
-		"dev": "vite --host",
+		"dev": "sops-run dev.enc.env -- vite --host",
 		"preview": "vite preview",
 		"start": "vite preview",
 		"tauri": "tauri",

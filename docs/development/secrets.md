@@ -57,6 +57,24 @@ sops exec-env path/to/file.enc.env 'command'                # run a command with
 Adding a recipient: edit `.sops.yaml`, then run `sops updatekeys <file>` on every file of the rule. Rotating a value
 that a removed recipient could read means changing the value itself, not only the recipients.
 
+## Local development
+
+`bun run dev` in `backend` and `frontend` runs through [`sops-run`](https://www.npmjs.com/package/sops-run) (root dev
+dependency): it decrypts the package's `dev.enc.env` in memory and starts the command with those variables, so no plaintext
+`.env` is needed for shared secrets. Each variable resolves on its own, first match wins:
+
+1. `dev.enc.env` (empty values are ignored);
+2. the machine environment;
+3. the local `.env`.
+
+Change the priority with `--order`, add more files (dotenv, yaml, json, ini) or other `.env` files with `-d`; see
+`sops-run --help`. A missing file, a missing `sops` or a failed decryption (no key) only skips that file, with a one-line
+warning, so contributors and CI without the key keep working with their own environment or `.env`. The template ships no
+`dev.enc.env`: create one per package with `sops backend/dev.enc.env` once the project has its `.sops.yaml`, and keep only
+per-person variables (database URLs, ports, local flags) in `.env` / `.env.example`.
+
+Other commands that need the variables run the same way: `sops-run dev.enc.env -- bun run <script>`.
+
 ## GitHub Actions
 
 `.github/actions/sops-env` installs a pinned, checksum-verified SOPS, decrypts `.github/secrets/<channel>.enc.yaml`
