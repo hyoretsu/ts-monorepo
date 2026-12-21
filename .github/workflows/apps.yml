@@ -21,9 +21,16 @@ on:
         description: "Template variants, comma-separated; empty uses VARIANTS"
         type: string
         default: ""
+      sha:
+        description: Commit to build instead of the caller's (stable.yml builds the release commit it just tagged)
+        type: string
+        default: ""
 
 permissions:
   contents: read
+
+env:
+  SOURCE_SHA: ${{ inputs.sha || github.sha }}
 
 jobs:
   plan:
@@ -46,6 +53,13 @@ jobs:
       name: ${{ steps.plan.outputs.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+      - name: Load SOPS secrets
+        uses: ./.github/actions/sops-env
+        with:
+          channel: ${{ inputs.channel }}
+          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_STABLE || secrets.SOPS_AGE_KEY_BETA }}
       - name: Plan platforms and version
         id: plan
         env:
@@ -63,9 +77,6 @@ jobs:
       - name: Validate Android release signing
         env:
           PUBLISH: ${{ steps.plan.outputs.publish }}
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           python - <<'PYTHON'
           import os
@@ -104,7 +115,6 @@ jobs:
       VITE_API_URL: ${{ vars.VITE_API_URL }}
       VITE_APP_URL: ${{ vars.VITE_APP_URL }}
       VITE_CDN_URL: ${{ vars.VITE_CDN_URL }}
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
       # Pin compiler and Bun (packageManager) for every platform.
       RUST_TOOLCHAIN: "1.95.0"
       ANDROID_TARGET_SDK: "36"
@@ -122,6 +132,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
       - uses: ./.github/actions/setup-bun
         with:
           install: "false"
@@ -174,6 +186,11 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ matrix.variant.slug }}-${{ hashFiles('frontend/src-tauri/Cargo.lock', 'frontend/src-tauri/gen/android/**/*.gradle*', 'frontend/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ matrix.variant.slug }}-
+      - name: Load SOPS secrets
+        uses: ./.github/actions/sops-env
+        with:
+          channel: ${{ inputs.channel }}
+          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_STABLE || secrets.SOPS_AGE_KEY_BETA }}
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile --ignore-scripts
       - name: Build web assets and generated contracts
@@ -182,17 +199,9 @@ jobs:
           bun turbo run build --filter frontend --env-mode=loose
       - name: Build native app
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           IOS_SIGNING_ENABLED: ${{ vars.IOS_SIGNING_ENABLED }}
           APPLE_DEVELOPMENT_TEAM: ${{ vars.APPLE_DEVELOPMENT_TEAM }}
-          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
-          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
-          IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
           # Optional in-app desktop updates; without the public key, builds are unchanged.
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
         run: python .github/scripts/build-native.py
       - name: Upload installers and build metadata
@@ -217,6 +226,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: app-*
@@ -251,7 +262,7 @@ jobs:
           if gh release view beta >/dev/null 2>&1; then
             gh release upload beta release-assets/updater-*.json --clobber
           fi
-          printf 'Published [%s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$TAG" "$GITHUB_REPOSITORY" "$TAG" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Published [%s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$TAG" "$GITHUB_REPOSITORY" "$TAG" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
       # Beta: one rolling prerelease named `beta`, recreated for every main build.
       - name: Publish rolling beta prerelease
         if: needs.plan.outputs.channel == 'beta'
@@ -262,19 +273,24 @@ jobs:
           TITLE: ${{ needs.plan.outputs.name }} beta
         run: |
           gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
-          gh release create "$TAG" --target "$GITHUB_SHA" --draft --prerelease --title "$TITLE" \
-            --notes "Beta build \`$VERSION\` from $GITHUB_SHA. Not a stable release."
+          gh release create "$TAG" --target "$SOURCE_SHA" --draft --prerelease --title "$TITLE" \
+            --notes "Beta build \`$VERSION\` from $SOURCE_SHA. Not a stable release."
           gh release upload "$TAG" release-assets/*
           gh release edit "$TAG" --draft=false --prerelease --latest=false
-          printf 'Published [beta %s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$VERSION" "$GITHUB_REPOSITORY" "$TAG" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Published [beta %s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$VERSION" "$GITHUB_REPOSITORY" "$TAG" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
       # Optional CDN mirror so installed apps can update from a private repository. Failure never undoes the
       # release: apps fall back to the GitHub manifest.
+      - name: Load SOPS secrets
+        uses: ./.github/actions/sops-env
+        with:
+          channel: ${{ inputs.channel }}
+          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_STABLE || secrets.SOPS_AGE_KEY_BETA }}
       - name: Mirror updater to CDN
         continue-on-error: true
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          AWS_ACCESS_KEY_ID: ${{ env.S3_ACCESS_KEY_ID }}
           AWS_DEFAULT_REGION: auto
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.S3_SECRET_ACCESS_KEY }}
           CDN_URL: ${{ vars.VITE_CDN_URL }}
           CHANNEL: ${{ needs.plan.outputs.channel }}
           S3_BUCKET: ${{ vars.S3_BUCKET }}
@@ -303,6 +319,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.android) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: app-android${{ matrix.variant.suffix }}
@@ -313,9 +331,14 @@ jobs:
           EXPECTED_VERSION: ${{ needs.plan.outputs.version }}
           EXPECTED_VARIANT: ${{ matrix.variant.slug }}
         run: python .github/scripts/verify-play.py
+      - name: Load SOPS secrets
+        uses: ./.github/actions/sops-env
+        with:
+          channel: ${{ inputs.channel }}
+          age-key: ${{ inputs.channel == 'stable' && secrets.SOPS_AGE_KEY_STABLE || secrets.SOPS_AGE_KEY_BETA }}
       - uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
         with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          serviceAccountJsonPlainText: ${{ env.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: ${{ steps.verify.outputs.identifier }}
           releaseFiles: android/store/*.aab
           track: ${{ needs.plan.outputs.track }}
@@ -344,4 +367,4 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
           CHANNEL: ${{ needs.plan.outputs.channel }}
         run: |
-          printf 'Commit: `%s`\n\nChannel: %s\n\nVersion: `%s`\n\nPlan: %s\n\nBuilds: %s\n\nPublication: %s\n\nGoogle Play: %s\n' "$GITHUB_SHA" "$CHANNEL" "$VERSION" "$PLAN" "$BUILDS" "$RELEASE" "$PLAY" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Commit: `%s`\n\nChannel: %s\n\nVersion: `%s`\n\nPlan: %s\n\nBuilds: %s\n\nPublication: %s\n\nGoogle Play: %s\n' "$SOURCE_SHA" "$CHANNEL" "$VERSION" "$PLAN" "$BUILDS" "$RELEASE" "$PLAY" >> "$GITHUB_STEP_SUMMARY"
