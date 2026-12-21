@@ -53,7 +53,8 @@ Rename or drop keys a project does not use (for example `WEBHOOK_SECRET` without
 Keys are age X25519 pairs (`age-keygen -pq=false`; some SOPS consumers do not read post-quantum recipients). Use one
 key per trust boundary (for example `personal`, `staging`, `prod`) so a compromised environment cannot read the others.
 
-- The private keys live **outside** the repository, e.g. `~/.config/sops/age/<name>.txt`. Back them up offline:
+- The private keys live **outside** the repository, e.g. `~/.config/sops/age/<name>.txt`: `personal.txt` (shared by all your
+  projects) and `<repo>-staging.txt`/`<repo>-prod.txt` per project, the latter two created by `bun run infra:bootstrap`. Back them up offline:
   losing a key means losing every file it can decrypt.
 - `sops` reads `~/.config/sops/age/keys.txt` by default (or `SOPS_AGE_KEY_FILE`); keep the keys you work with there.
 - Every file should also list the maintainer's personal key as a recipient, so any file can be edited locally.
@@ -181,7 +182,7 @@ One-time bootstrap (by a person; nothing here is automated):
 
     ```sh
     kubectl create namespace sops-operator
-    cat ~/.config/sops/age/staging.txt ~/.config/sops/age/prod.txt |
+    cat ~/.config/sops/age/<repo>-staging.txt ~/.config/sops/age/<repo>-prod.txt |
       kubectl -n sops-operator create secret generic sops-age-keys --from-file=keys.txt=/dev/stdin
     ```
 
@@ -228,7 +229,9 @@ steps:
 ```
 
 - The only secrets left in GitHub for this are the age private keys, `SOPS_AGE_KEY_BETA` (contents of the staging key file)
-  and `SOPS_AGE_KEY_STABLE` (contents of the prod one); set them by hand once (`gh secret set SOPS_AGE_KEY_BETA < ~/.config/sops/age/staging.txt`).
+  and `SOPS_AGE_KEY_STABLE` (contents of the prod one). `bun run infra:bootstrap apply` creates both when they do not exist
+  (`scripts/sops-keys.ts`, also `bun run sops:keys`): a key per project and channel at `~/.config/sops/age/<repo>-<channel>.txt`,
+  granted on that channel's files and stored with `gh secret set`, never in the OpenTofu state.
 - Keep out of the encrypted files whatever is needed before decryption or issued by GitHub: `GITHUB_TOKEN`, OIDC roles
   and every `vars.*`.
 - Never call the action from a `pull_request` workflow that runs fork code.
