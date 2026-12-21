@@ -24,6 +24,7 @@
 		"format:check": "bun fmt --check",
 		"infra:bootstrap": "bun scripts/bootstrap.ts",
 		"sops:add": "bun scripts/sops-add.ts",
+		"sops:keys": "bun scripts/sops-keys.ts",
 		"lint": "bun run lint:biome . && bun run lint:eslint .",
 		"lint:biome": "bunx biome check --formatter-enabled=false --diagnostic-level=error",
 		"lint:eslint": "bunx eslint --quiet",
