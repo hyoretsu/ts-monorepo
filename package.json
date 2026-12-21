@@ -23,6 +23,7 @@
 		"test:integration": "bun scripts/test-runner.ts backend integration && bun scripts/test-runner.ts sql integration",
 		"format:check": "bun fmt --check",
 		"infra:bootstrap": "bun scripts/bootstrap.ts",
+		"sops:add": "bun scripts/sops-add.ts",
 		"lint": "bun run lint:biome . && bun run lint:eslint .",
 		"lint:biome": "bunx biome check --formatter-enabled=false --diagnostic-level=error",
 		"lint:eslint": "bunx eslint --quiet",
