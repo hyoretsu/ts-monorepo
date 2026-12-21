@@ -12,16 +12,16 @@ fills the values with `sops`.
 
 ## Files
 
-| File                                                | Consumer                                                  | Decrypted by               | age recipients (template: personal only) |
-| --------------------------------------------------- | --------------------------------------------------------- | -------------------------- | ---------------------------------------- |
-| `infra/kubernetes/overlays/staging/secret.enc.yaml` | Secret `ts-monorepo-env`, namespace `ts-monorepo-staging` | sops-secrets-operator      | personal, staging                        |
-| `infra/kubernetes/overlays/prod/secret.enc.yaml`    | Secret `ts-monorepo-env`, namespace `ts-monorepo-prod`    | sops-secrets-operator      | personal, prod                           |
-| `infra/compose/production.enc.env`                  | `compose.production.yaml` (`.env`)                        | `sops decrypt` on the host | personal, prod                           |
-| `.github/secrets/beta.enc.yaml`                     | beta/CI workflows                                         | `.github/actions/sops-env` | personal, staging                        |
-| `.github/secrets/stable.enc.yaml`                   | stable workflows                                          | `.github/actions/sops-env` | personal, prod                           |
-| `backend/dev.enc.env`, `frontend/dev.enc.env`       | local `dev` (replaces `.env`)                             | `sops-run`                 | personal                                 |
-| `{backend,frontend,packages/sql}/local.enc.env`     | per-person variables (replace `.env`); **untracked**      | `sops-run`                 | personal                                 |
-| `infra/cloud/bootstrap.enc.env`                     | OpenTofu bootstrap (`bun run infra:bootstrap`)            | `scripts/with-secrets.ts`  | personal                                 |
+| File                                                | Consumer                                                  | Decrypted by                    | age recipients (template: personal only) |
+| --------------------------------------------------- | --------------------------------------------------------- | ------------------------------- | ---------------------------------------- |
+| `infra/kubernetes/overlays/staging/secret.enc.yaml` | Secret `ts-monorepo-env`, namespace `ts-monorepo-staging` | sops-secrets-operator           | personal, staging                        |
+| `infra/kubernetes/overlays/prod/secret.enc.yaml`    | Secret `ts-monorepo-env`, namespace `ts-monorepo-prod`    | sops-secrets-operator           | personal, prod                           |
+| `infra/compose/production.enc.env`                  | `compose.production.yaml` (`.env`)                        | `sops decrypt` on the host      | personal, prod                           |
+| `.github/secrets/beta.enc.yaml`                     | beta/CI workflows                                         | `.github/actions/sops-env`      | personal, staging                        |
+| `.github/secrets/stable.enc.yaml`                   | stable workflows                                          | `.github/actions/sops-env`      | personal, prod                           |
+| `backend/dev.enc.env`, `frontend/dev.enc.env`       | local `dev` (replaces `.env`)                             | `sops-run`, `scripts/dev-up.ts` | personal                                 |
+| `{backend,frontend,packages/sql}/local.enc.env`     | per-person variables (replace `.env`); **untracked**      | `sops-run`                      | personal                                 |
+| `infra/cloud/bootstrap.enc.env`                     | OpenTofu bootstrap (`bun run infra:bootstrap`)            | `scripts/with-secrets.ts`       | personal                                 |
 
 The shipped key names:
 
@@ -108,7 +108,7 @@ The per-person variables (database, Redis and RabbitMQ URLs, ports, local flags)
 an untracked `local.enc.env` beside each `dev.enc.env` (`backend`, `frontend`, `packages/sql`; gitignored, same personal key), so no
 plaintext env file has to exist. `sops-run` (1.1.0+) loads `local.enc.env` from the working directory automatically when present
 (silently skipped otherwise, like `.env`) and layers it over the explicit files, so it wins over `dev.enc.env`; the `dev` scripts
-only name `dev.enc.env` (`-l/--local <path>` adds other per-person files, `--no-local` disables it).
+only name `dev.enc.env` (`-l/--local <path>` adds other per-person files, `--no-local` disables it). The development stack (`bun run dev:up`, see [the dev stack guide](dev-stack.md)) reads the same two files on the host and gives every container only its own variables; a container never sees `sops`, the age key or a plaintext `.env`.
 
 Migrate an existing `.env` once, then delete it. Pipe it through `scripts/dotenv-unquote.ts`: Bun and Vite strip the quotes of
 `KEY="value"` when they load a `.env`, but SOPS keeps a dotenv value verbatim, so encrypting the file as is would hand the

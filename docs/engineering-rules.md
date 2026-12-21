@@ -60,25 +60,21 @@ a missing response does not prove that the backend rolled back the operation.
 
 ## Development migration reload
 
-`docker compose up -d` runs API, worker and frontend together in the `dev` service. The `dev` service sets no `container_name`; Compose derives the name from the project, so several checkouts can run side by side.
-Startup installs dependencies, generates SQL code and deploys migrations before
-starting Turbo's development tasks. Keep the backend processes in one lifecycle
-so schema changes cannot leave a separate worker running against an old schema.
-Compose runs only `dev`: PostgreSQL, Redis, RabbitMQ and the mail server come from outside
-and are configured through `.env` (`DATABASE_URL`, `REDIS_URL`, `RABBITMQ_URL`, `MAIL_*`).
-The container runs as the host user (`UID`/`GID`, default 1000), shares the host Bun
-install cache and keeps `node_modules` in the bind-mounted checkout. It joins the external
+`bun run dev:up` (stop with `bun run dev:down`; never a bare `docker compose up`) runs the development stack of `compose.yaml` as four hardened containers: `prepare` (install, contract export, SDK generation, migrations), `backend`, `worker` and `frontend`. Services are unprivileged, read-only, without capabilities, and mount only the repository directories they read (never `.git`); SOPS secrets are decrypted on the host and each service receives only its own variables. See [the dev stack guide](development/dev-stack.md). Keep the backend processes on one schema lifecycle: a migration change restarts `prepare` only, which repeats the steps, and the services reload through their watchers.
+PostgreSQL, Redis, RabbitMQ and the mail server come from outside and are configured through each package's `local.enc.env` (or `.env`): `DATABASE_URL`, `REDIS_URL`, `RABBITMQ_URL`, `MAIL_*`.
+Compose derives container names from the project, so several checkouts can run side by side. The stack joins the external
 `proxy` network (`docker network create proxy`) with Caddy labels for
-`template.hyoretsu.com` (frontend) and `template-api.hyoretsu.com` (API); rename per project.
-`scripts/dev-healthcheck.sh` runs `backend/scripts/dev-healthcheck.ts` (API `/health`, frontend,
-Postgres, Redis, RabbitMQ) and terminates PID 1 after three consecutive failures past the
-five-minute start period, so `restart: unless-stopped` recovers the container. The script
+`template.hyoretsu.com` (frontend, port 5173) and `template-api.hyoretsu.com` (API, port 3333); rename per project.
+Each service probes only what it uses through `scripts/dev-healthcheck.sh` (see [the guide](development/dev-stack.md#health)):
+`backend/scripts/dev-healthcheck.ts` takes the checks to run (`api`, `postgres`, `rabbitmq`, `redis`; none runs all), the
+`frontend` probes Vite over HTTP and `prepare` reports a readiness marker. After three consecutive failures past the
+five-minute start period (ten for `prepare`), the script terminates PID 1, so `restart: unless-stopped` recovers that service. The script
 lives in `backend/scripts` so it resolves backend dependencies such as `amqplib`.
 
 `scripts/dev-migration-watch.sh` polls `packages/sql/migrations`,
 `packages/sql/src/contract.prisma` and `packages/sql/prisma.config.ts` every five seconds.
-After two stable observations of changed contents, it terminates PID 1;
-`restart: unless-stopped` reruns startup and migrations. No host watcher, attached
+After two stable observations of changed contents, it terminates PID 1 of `prepare`;
+`restart: unless-stopped` reruns its steps and migrations. No host watcher, attached
 terminal, systemd or Docker socket mount is needed. Generated output and source-only
 changes do not trigger container restarts; Bun/Vite keep their normal hot reload.
 Migration `refs/` directories are ignored to prevent generated state from causing
@@ -87,9 +83,8 @@ the corresponding native migration first.
 
 When a project versions `packages/sql/migrations/app/refs/db.json` (the template itself ignores `refs/`), the file records the contract hash and data invariants at the end of the migration chain. A commit that adds or changes migrations or snapshots must also update it, in the same commit, so it reflects that commit's work; its hash must point to a committed or staged snapshot. Confirm the value by applying the chain to a disposable test database (never a remote or shared one); `migrate --advance-ref db` writes the resulting reference. Do not advance it for work outside the commit (another task's uncommitted migrations or snapshots), and never commit the temporary `deploy-*.json` references that interrupted runs leave beside it.
 
-After updating an existing stack, recreate it with
-`docker compose up -d --remove-orphans` to replace the old prepare/API/worker/frontend
-services. This runs migrations against the configured database; remote/shared
+After updating an existing stack, run `bun run dev:up` (it passes `--remove-orphans`) to replace the old single `dev`
+service. This runs migrations against the configured database; remote/shared
 databases still require explicit per-instance authorization.
 
 ## Mobile keyboard avoidance

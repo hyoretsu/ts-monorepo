@@ -1,43 +1,212 @@
 name: template
 
+# Development stack. Start it with `bun run dev:up` (scripts/dev-up.ts): the host decrypts the SOPS secrets and hands every
+# service only its own variables, so neither `sops` nor the age key exists in a container. See docs/development/dev-stack.md.
+#
+# Every service runs as an unprivileged user without capabilities, on a read-only root filesystem. The repository is
+# mounted read-only and only the directories a service reads (never `.git`, `.github`, `docs`, `infra`, `plans`). Whatever a
+# service must write is a named volume or a tmpfs, never the host tree. The one exception is the TanStack Router plugin's
+# `frontend/src/routeTree.gen.ts`, mounted as a single writable file.
+
+x-service: &service
+  image: oven/bun:latest
+  init: true
+  user: "1000:1000"
+  userns_mode: keep-id
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  working_dir: /app
+  entrypoint: ["sh", "-ec"]
+  restart: unless-stopped
+  networks: [proxy]
+
+x-env: &env
+  HOME: /tmp
+  DO_NOT_TRACK: "1"
+
+# Every long-running service starts once `prepare` has installed, generated and migrated.
+x-app: &app
+  <<: *service
+  environment: *env
+  depends_on:
+    prepare:
+      condition: service_healthy
+  tmpfs: ["/tmp"]
+
+# `backend` and `worker` run the same source and mount the same read-only trees.
+x-backend: &backend
+  <<: *app
+  volumes:
+    - ./package.json:/app/package.json:ro
+    - ./bunfig.toml:/app/bunfig.toml:ro
+    - ./tsconfig.json:/app/tsconfig.json:ro
+    - ./packages:/app/packages:ro
+    - ./backend:/app/backend:ro
+    - ./scripts/dev-healthcheck.sh:/app/scripts/dev-healthcheck.sh:ro
+    - nm-root:/app/node_modules:ro
+    - nm-backend:/app/backend/node_modules:ro
+    - nm-observability:/app/packages/observability/node_modules:ro
+    - nm-sql:/app/packages/sql/node_modules:ro
+    - sql-out:/app/packages/sql/out:ro
+
+x-healthcheck: &healthcheck
+  interval: 30s
+  timeout: 10s
+  retries: 3
+  start_period: 5m
+
 services:
-  dev:
+  # A new named volume is root-owned and the services run as uid 1000: hand every volume over once.
+  volumes-init:
     image: oven/bun:latest
-    user: "${UID:-1000}:${GID:-1000}"
-    working_dir: /app
-    init: true
-    environment:
-      BUN_INSTALL_CACHE_DIR: /bun-cache
-      HOME: /tmp
-    volumes:
-      - .:/app
-      - ${BUN_INSTALL_CACHE_DIR:-${HOME}/.bun/install/cache}:/bun-cache
+    user: "0:0"
+    userns_mode: keep-id
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ["no-new-privileges:true"]
     entrypoint: ["sh", "-ec"]
+    command: ["chown 1000:1000 /v/*"]
+    volumes:
+      - backend-out:/v/backend-out
+      - frontend-cache:/v/frontend-cache
+      - nm-backend:/v/nm-backend
+      - nm-frontend:/v/nm-frontend
+      - nm-observability:/v/nm-observability
+      - nm-root:/v/nm-root
+      - nm-sql:/v/nm-sql
+      - sdk:/v/sdk
+      - sql-out:/v/sql-out
+    restart: "no"
+
+  # Installs dependencies, emits the contracts, generates the SDK and applies migrations, then stays up to watch the
+  # migrations: a change restarts this service only (scripts/dev-migration-watch.sh), which repeats the steps below.
+  prepare:
+    <<: *service
+    depends_on:
+      volumes-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *env
+      BUN_INSTALL_CACHE_DIR: /bun-cache
+    tmpfs: ["/tmp"]
+    volumes:
+      - ./package.json:/app/package.json:ro
+      - ./bun.lock:/app/bun.lock:ro
+      - ./bunfig.toml:/app/bunfig.toml:ro
+      - ./tsconfig.json:/app/tsconfig.json:ro
+      - ./packages:/app/packages:ro
+      - ./backend:/app/backend:ro
+      - ./frontend:/app/frontend:ro
+      - ./scripts/dev-migration-watch.sh:/app/scripts/dev-migration-watch.sh:ro
+      # The host's bun cache, shared with the host's own installs. Only this service mounts it (never the internet-facing
+      # frontend), and `dev-up.ts` defaults the variable to ~/.bun/install/cache.
+      - ${BUN_INSTALL_CACHE_DIR:?set BUN_INSTALL_CACHE_DIR}:/bun-cache
+      - nm-root:/app/node_modules
+      - nm-backend:/app/backend/node_modules
+      - nm-frontend:/app/frontend/node_modules
+      - nm-observability:/app/packages/observability/node_modules
+      - nm-sql:/app/packages/sql/node_modules
+      - sql-out:/app/packages/sql/out
+      - backend-out:/app/backend/out
+      - frontend-cache:/app/frontend/.cache
+      - sdk:/app/frontend/src/lib/api/generated
+    command:
+      - |
+        date +%s > /tmp/template-dev-started-at
+        sh /app/scripts/dev-migration-watch.sh &
+        bun install --frozen-lockfile
+        mkdir -p frontend/node_modules/.vite frontend/node_modules/.vite-temp
+        bun run --filter '*' export
+        bun run --filter '*' generate
+        bun run --cwd packages/sql migrate:deploy
+        touch /tmp/dev-prepare-ready
+        wait
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/dev-prepare-ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10m
+
+  backend:
+    <<: *backend
     command:
       - |
         date +%s > /tmp/template-dev-started-at
         echo 0 > /tmp/template-dev-health-failures
-        sh /app/scripts/dev-migration-watch.sh &
-        bun install --frozen-lockfile
-        bunx turbo run export --filter sql
-        bun -F sql migrate:deploy
-        exec bun dev
+        cd backend
+        exec bun --preload ./scripts/otel-preload.ts --watch src/main.ts
     healthcheck:
-      test: ["CMD", "sh", "/app/scripts/dev-healthcheck.sh"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 5m
-    restart: unless-stopped
-    networks:
-      - proxy
+      <<: *healthcheck
+      test: ["CMD", "sh", "/app/scripts/dev-healthcheck.sh", "api", "postgres", "rabbitmq", "redis"]
     labels:
-      caddy_1: template.hyoretsu.com
-      caddy_1.reverse_proxy: "{{upstreams 5173}}"
+      caddy: template-api.hyoretsu.com
+      caddy.log: ""
+      caddy.reverse_proxy: "{{upstreams 3333}}"
 
-      caddy_2: template-api.hyoretsu.com
-      caddy_2.reverse_proxy: "{{upstreams 3333}}"
+  worker:
+    <<: *backend
+    command:
+      - |
+        date +%s > /tmp/template-dev-started-at
+        echo 0 > /tmp/template-dev-health-failures
+        cd backend
+        exec bun --preload ./scripts/otel-preload.ts --watch src/worker.ts
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "sh", "/app/scripts/dev-healthcheck.sh", "postgres", "rabbitmq", "redis"]
+
+  # The only service reachable from the internet: it holds no backend secrets and no backend source.
+  frontend:
+    <<: *app
+    # A tmpfs is root-owned unless told otherwise, and Vite runs as uid 1000: make the cache directories writable like /tmp.
+    tmpfs:
+      - /tmp
+      - /app/frontend/.tanstack:mode=1777
+      - /app/frontend/node_modules/.vite:mode=1777
+      - /app/frontend/node_modules/.vite-temp:mode=1777
+    volumes:
+      - ./package.json:/app/package.json:ro
+      - ./bunfig.toml:/app/bunfig.toml:ro
+      - ./tsconfig.json:/app/tsconfig.json:ro
+      - ./packages:/app/packages:ro
+      - ./frontend:/app/frontend:ro
+      - ./scripts/dev-healthcheck.sh:/app/scripts/dev-healthcheck.sh:ro
+      - ./frontend/src/routeTree.gen.ts:/app/frontend/src/routeTree.gen.ts
+      - sdk:/app/frontend/src/lib/api/generated:ro
+      - nm-root:/app/node_modules:ro
+      - nm-frontend:/app/frontend/node_modules:ro
+      - nm-observability:/app/packages/observability/node_modules:ro
+      - nm-sql:/app/packages/sql/node_modules:ro
+    command:
+      - |
+        date +%s > /tmp/template-dev-started-at
+        echo 0 > /tmp/template-dev-health-failures
+        cd frontend
+        exec bun run vite --host
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "sh", "/app/scripts/dev-healthcheck.sh", "frontend"]
+    labels:
+      caddy: template.hyoretsu.com
+      caddy.import: vite_guard
+      caddy.log: ""
+      caddy.reverse_proxy: "{{upstreams 5173}}"
 
 networks:
   proxy:
     external: true
+
+# Installed dependencies (nm-*) and generated output (sql-out, backend-out, frontend-cache, sdk): written by `prepare` only.
+volumes:
+  backend-out:
+  frontend-cache:
+  nm-backend:
+  nm-frontend:
+  nm-observability:
+  nm-root:
+  nm-sql:
+  sdk:
+  sql-out:

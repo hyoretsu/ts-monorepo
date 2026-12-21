@@ -15,6 +15,23 @@ if (rootManifest.scripts?.["check:complexity"] && staged.some(complexityInput)) 
 	if (result.exitCode !== 0) process.exit(result.exitCode);
 }
 
+// The development stack scripts have their own project: the packages do not include `scripts/`.
+if (
+	staged.some(
+		path =>
+			path === "scripts/dotenv-unquote.ts" ||
+			path === "scripts/secrets-env.ts" ||
+			path === "scripts/tsconfig.json" ||
+			path.startsWith("scripts/dev-"),
+	)
+) {
+	const check = Bun.spawnSync(["bun", "check", "--project", "scripts/tsconfig.json"], {
+		stderr: "inherit",
+		stdout: "inherit",
+	});
+	if (check.exitCode !== 0) process.exit(check.exitCode);
+}
+
 // SOPS secrets: only ciphertext may be committed (see docs/development/secrets.md).
 const secretProblems = staged.filter(Boolean).flatMap(path => {
 	if (/(^|\/)\.env(\.[^/]*)?$/.test(path) && !path.endsWith(".example"))
