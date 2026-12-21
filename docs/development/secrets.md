@@ -32,7 +32,7 @@ The shipped key names:
 - `frontend/dev.enc.env`: `ANDROID_SHA256_FINGERPRINTS`, `APP_IDENTIFIER`, `APPLE_TEAM_ID`, `VITE_CDN_URL`.
 - `.github/secrets/<channel>.enc.yaml`: `ANDROID_*` and `IOS_*` signing material, `PLAY_SERVICE_ACCOUNT_JSON`,
   `TAURI_SIGNING_PRIVATE_KEY[_PASSWORD]`, `DATABASE_URL`, `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `GRAFANA_URL`/`GRAFANA_TOKEN`
-  and `WEBHOOK_SECRET` (read by the infra workflow added by the CD sync).
+  and `WEBHOOK_SECRET` (read by `infra.yml` as `TF_VAR_webhook_secret`).
 - `infra/cloud/bootstrap.enc.env`: `CLOUDFLARE_API_TOKEN`, `GITHUB_TOKEN`, `TF_SECRET`, `TF_VAR_cloudflare_account_id`,
   `TF_VAR_stable_reviewer_ids`.
 
@@ -197,13 +197,25 @@ steps:
     - run: ./deploy.sh # reads values as env.API_TOKEN, ${{ env.API_TOKEN }}
 ```
 
-- The only secrets left in GitHub for this are the age private keys (for example `SOPS_AGE_KEY_BETA` and
-  `SOPS_AGE_KEY_STABLE`, one per channel).
+- The only secrets left in GitHub for this are the age private keys, `SOPS_AGE_KEY_BETA` (contents of the staging key file)
+  and `SOPS_AGE_KEY_STABLE` (contents of the prod one); set them by hand once (`gh secret set SOPS_AGE_KEY_BETA < ~/.config/sops/age/staging.txt`).
 - Keep out of the encrypted files whatever is needed before decryption or issued by GitHub: `GITHUB_TOKEN`, OIDC roles
   and every `vars.*`.
 - Never call the action from a `pull_request` workflow that runs fork code.
 - Secrets are read from the commit the workflow runs on: change a value with a normal commit of the encrypted file.
 - Not migrated, because they are needed before any decryption or issued by GitHub: `GITHUB_TOKEN`, the OIDC role, the R2
   credentials written by `infra/cloud/bootstrap`, and every `vars.*`.
-- A workflow that needs a value adds the action after checkout and reads `env.X`. The infra workflow added by the CD sync reads
-  `WEBHOOK_SECRET` from the channel file.
+- A workflow that needs a value adds the action after checkout and reads `env.X`.
+
+Which workflow loads which channel:
+
+| Workflow                                                        | Channel                                                                 |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `beta.yml` images, `grafana-dashboards.yml`, `infra.yml` `beta` | `beta` (`SOPS_AGE_KEY_BETA`)                                            |
+| `apps.yml`                                                      | `inputs.channel` (`beta` or `stable`), including the Google Play upload |
+| `infra.yml` `stable`                                            | `stable` (`SOPS_AGE_KEY_STABLE`)                                        |
+| `stable.yml`, `ci.yml`                                          | none directly (`stable.yml` reaches `apps.yml` with `secrets: inherit`) |
+
+GitHub secrets that remain besides the two age keys: `GITHUB_TOKEN`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (written by
+`infra/cloud/bootstrap`, read by `infra.yml` to open the state backend), and `DATABASE_URL` for `ci.yml` (pull requests never
+run the SOPS action).
