@@ -41,8 +41,10 @@ provides, and falls back to the build-time `VITE_API_URL` / `VITE_CDN_URL`. The 
 `localhost`. `frontend/sws.toml` serves `/config.js` with `Cache-Control: no-cache` (scripts are otherwise cached for a
 year), so a changed file takes effect on the next page load.
 
-`compose.production.yaml` bind-mounts `frontend-config.js` (a sample; set your API URL) at `/public/config.js`. On any
-other platform mount the environment's file at the same path.
+- **Kubernetes:** each overlay has a `config.js` turned into the `ts-monorepo-frontend-config` ConfigMap by Kustomize (the name
+  carries a content hash, so editing it rolls the frontend pods) and mounted at `/public/config.js`.
+- **Compose:** `compose.production.yaml` bind-mounts `infra/compose/frontend-config.js` (a sample; set your API URL).
+- On any other platform mount the environment's file at the same path.
 
 The same image therefore serves beta and stable against different backends and stable still only retags. Native apps
 cannot read a server file: `apps.yml` keeps inlining `VITE_API_URL`/`VITE_CDN_URL` and needs a build per environment.
@@ -270,8 +272,8 @@ variants or split signing credentials into variant-specific environments first.
 `infra/cloud/bootstrap` is an OpenTofu module that prepares the accounts a repository's infrastructure workflow needs: the Cloudflare R2
 state bucket, the GitHub OIDC provider in AWS, an R2 token for CI, the `<name_prefix>-infra` AWS role the workflow assumes, and the
 GitHub environments and variables that point at them. It runs from a person's machine, with local state, never from a workflow, because
-it creates the role that a workflow would assume. The template ships the module only: the infra workflow, the cloud modules and the
-`envs` that would use that role and those environments are added by each repository.
+it creates the role that a workflow would assume. The role and environments are consumed by the infra workflow (see
+[Infrastructure (OpenTofu)](#infrastructure-opentofu)).
 
 1. **Prerequisites, by hand, once:**
     - An account-level Cloudflare token (`CLOUDFLARE_API_TOKEN`) with Account → Workers R2 Storage: Edit and Account → Account API Tokens: Edit (the bootstrap creates an R2-only token for CI, so CI never gets this one), and the account id.
@@ -352,6 +354,86 @@ it creates the role that a workflow would assume. The template ships the module 
     Git history keeps every committed version, so rotate the R2 token if the passphrase ever leaks.
 
     Rerunning the module only syncs it with the code, **as long as its committed state is kept**.
+
+## Infrastructure (OpenTofu)
+
+`infra/cloud/` holds the cloud resources as OpenTofu: `bootstrap` (above), `modules/webhook-edge` (the Lambda receiver, its
+SQS queue and DLQ, the consume policy and alarms; see [the webhook edge guide](webhook-edge.md)) and `envs/beta`, `envs/stable`
+(one state each, using the module). Kubernetes manifests and the Argo CD `Application`s stay in `infra/kubernetes/`.
+
+The infra workflow, `.github/workflows/infra.yml`, is added by the CD sync. It is meant to:
+
+- on **pull requests** touching `infra/cloud/` or `backend/src/lambda/`: `tofu fmt -check`, `validate` and `plan` (the bundle
+  comes from `bun run export`); nothing is applied;
+- on **push to `main`**: `plan` and `apply` of `envs/beta` with the saved plan;
+- for **stable**: only by `workflow_dispatch` with `stable: true`, behind the `infra-stable` environment (required
+  reviewers). `destroy` is never run by a workflow.
+
+The envs expect the variable `webhook_secret` (`TF_VAR_webhook_secret`), fed from `WEBHOOK_SECRET` of
+`.github/secrets/<channel>.enc.yaml`; it ends up in the function's environment and therefore in the state, so keep the bucket
+private. `lambda_bundle` defaults to `backend/out/lambda/webhooks/index.mjs`, which `bun run export` in `backend/` produces
+(do not commit `out/`). If the backend's Lambda entrypoint moves, change that default and `infra/cloud/modules/webhook-edge`.
+
+State lives in a Cloudflare R2 bucket through the `s3` backend (`use_lockfile`; R2 implements the conditional writes it
+needs, but the lock was never exercised against R2: test two concurrent applies before relying on it). R2 has no bucket
+versioning, so a corrupted state cannot be rolled back: copy it elsewhere periodically.
+
+Local, read-only check (never apply from a laptop):
+
+```sh
+bun run export --cwd backend
+cd infra/cloud/envs/beta && tofu init -backend=false && tofu validate
+```
+
+After the first workflow apply: register `<function_url>webhooks/<source>` in the provider dashboard (one `sources` entry per
+source in `backend/src/lambda/webhooks.ts`), set `WEBHOOK_QUEUE_URL` on the worker from the `queue_url` output and attach
+`consume_policy_arn` to the worker's identity.
+
+## Kubernetes and Argo CD
+
+Manifests live in `infra/kubernetes/` (Kustomize): `base/` holds the migrate hook, backend, worker, frontend, PodDisruptionBudgets
+and Ingress (class `traefik`); `overlays/staging` (namespace `ts-monorepo-staging`, image tag `beta`, hosts
+`staging.example.com` / `staging-api.example.com`) and `overlays/prod` (namespace `ts-monorepo-prod`, tag `stable`,
+`example.com` / `api.example.com`, 2 replicas of backend and frontend) only patch tag, hosts and replicas: set your real hosts
+there. `infra/kubernetes/argocd/` has the `AppProject` and the two `Application`s (staging syncs automatically, prod manually);
+the `repoURL`, namespaces and project name follow this repository, so adapt them in a copy.
+
+Migrations are an Argo CD `PreSync` Job (`ts-monorepo-migrate`) running `bun run migrate:deploy` from `packages/sql`, equivalent to the
+compose `migrate` service. Every workload reads one Secret, `ts-monorepo-env`, committed only encrypted
+(`overlays/*/secret.enc.yaml`, a `SopsSecret` turned into the Secret by sops-secrets-operator): see
+[Secrets](secrets.md#kubernetes-sops-secrets-operator). The images are `ghcr.io/hyoretsu/ts-monorepo_{backend,worker,frontend}`
+(`ghcr.io/<owner>/<repository>_<service>`, as built by `beta.yml`).
+
+Ingress and TLS: the manifests assume traffic reaches the cluster through a TLS-terminating edge (for example a Cloudflare Tunnel)
+and then the cluster's Traefik Ingress, which routes by `Host`; the overlays carry no `tls` block. When Traefik is exposed as a
+fixed NodePort behind a host proxy, configure it once per cluster (k3s: `/var/lib/rancher/k3s/server/manifests/traefik-config.yaml`,
+without `disable: [traefik]` in `/etc/rancher/k3s/config.yaml`, then `sudo systemctl restart k3s`):
+
+```yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+    name: traefik
+    namespace: kube-system
+spec:
+    valuesContent: |-
+        service:
+          type: NodePort
+        ports:
+          web:
+            nodePort: 30090
+```
+
+The host proxy then forwards each host to that NodePort (for Caddy: `reverse_proxy host.containers.internal:30090`, passing
+`Host` through unchanged). Staging and prod must not share a database; the frontend is built once per commit, so staging web
+talks to the API URL in its ConfigMap (see [API URL per environment](#api-url-per-environment)).
+
+Production follows releases without an extra commit per release: `argocd/prod.yaml` uses `targetRevision: "*"`, so Argo CD reads
+the manifests of the highest semver tag (`vX.Y.Z`), and the overlay keeps the moving `stable` image tag
+(`imagePullPolicy: Always`). To release: run `stable.yml`, then sync `ts-monorepo-prod` (a sync does not restart pods when only the
+image changed: run `kubectl -n ts-monorepo-prod rollout restart deploy` afterwards). Rollback is
+`argocd app set ts-monorepo-prod --revision vX.Y.Z`, but the `stable` image is not versioned: pin a digest or `X.Y.Z` in the overlay
+when an exactly reproducible rollout is required.
 
 ## Local verification
 

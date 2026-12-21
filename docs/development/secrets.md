@@ -5,8 +5,40 @@ and [age](https://github.com/FiloSottile/age). Plaintext never enters the reposi
 (`scripts/validate-staged.ts`) rejects `.env` files (except `*.example`), `*.dec.*` files and `*.enc.*` files that are
 not SOPS output, and agents cannot write `*.enc.*` or `*.dec.*` (`scripts/agent-hooks/block-generated-edits.ts`).
 
-The template ships the conventions and tooling only. It contains no `.sops.yaml`, no encrypted file and no key: each
-project creates its own, because the recipients are that project's owner keys.
+The template ships the conventions, the tooling, a `.sops.yaml` and **value-less** encrypted files: every file in the table
+below exists with its key names only (empty values), so they act like a `.env.example`. The only recipient is the
+maintainer's personal public key. A project adds its own recipients (see [Adding recipients](#sopsyaml-and-adding-recipients)) and then
+fills the values with `sops`.
+
+## Files
+
+| File                                                | Consumer                                                  | Decrypted by               | age recipients (template: personal only) |
+| --------------------------------------------------- | --------------------------------------------------------- | -------------------------- | ---------------------------------------- |
+| `infra/kubernetes/overlays/staging/secret.enc.yaml` | Secret `ts-monorepo-env`, namespace `ts-monorepo-staging` | sops-secrets-operator      | personal, staging                        |
+| `infra/kubernetes/overlays/prod/secret.enc.yaml`    | Secret `ts-monorepo-env`, namespace `ts-monorepo-prod`    | sops-secrets-operator      | personal, prod                           |
+| `infra/compose/production.enc.env`                  | `compose.production.yaml` (`.env`)                        | `sops decrypt` on the host | personal, prod                           |
+| `.github/secrets/beta.enc.yaml`                     | beta/CI workflows                                         | `.github/actions/sops-env` | personal, staging                        |
+| `.github/secrets/stable.enc.yaml`                   | stable workflows                                          | `.github/actions/sops-env` | personal, prod                           |
+| `backend/dev.enc.env`, `frontend/dev.enc.env`       | local `dev` (replaces `.env`)                             | `sops-run`                 | personal                                 |
+| `{backend,frontend,packages/sql}/local.enc.env`     | per-person variables (replace `.env`); **untracked**      | `sops-run`                 | personal                                 |
+| `infra/cloud/bootstrap.enc.env`                     | OpenTofu bootstrap (`bun run infra:bootstrap`)            | `scripts/with-secrets.ts`  | personal                                 |
+
+The shipped key names:
+
+- `backend/dev.enc.env`, `infra/compose/production.enc.env` and the Kubernetes `SopsSecret`s: the sensitive and
+  contributor-shared variables of `backend/src/env.ts` (`BETTER_AUTH_SECRETS`, `MAIL_*`, `RESEND_API_KEY`, `S3_*`,
+  `WEBHOOK_QUEUE_URL`, `WEBHOOK_SECRET`), plus, for the deployed environments, the ones a container needs (`API_URL`,
+  `APP_URL`, `BETTER_AUTH_URL`, `CORS_WHITELIST`, `DATABASE_URL`, `RABBITMQ_URL`, `REDIS_URL`; compose also `NODE_ENV`).
+- `frontend/dev.enc.env`: `ANDROID_SHA256_FINGERPRINTS`, `APP_IDENTIFIER`, `APPLE_TEAM_ID`, `VITE_CDN_URL`.
+- `.github/secrets/<channel>.enc.yaml`: `ANDROID_*` and `IOS_*` signing material, `PLAY_SERVICE_ACCOUNT_JSON`,
+  `TAURI_SIGNING_PRIVATE_KEY[_PASSWORD]`, `DATABASE_URL`, `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `GRAFANA_URL`/`GRAFANA_TOKEN`
+  and `WEBHOOK_SECRET` (read by the infra workflow added by the CD sync).
+- `infra/cloud/bootstrap.enc.env`: `CLOUDFLARE_API_TOKEN`, `GITHUB_TOKEN`, `TF_SECRET`, `TF_VAR_cloudflare_account_id`,
+  `TF_VAR_stable_reviewer_ids`.
+
+A key that lives in a `dev.enc.env` is not repeated in that package's `.env.example`, which keeps only per-person variables.
+Empty values are ignored by `sops-run` and by `.github/actions/sops-env`, so the shipped files change no behavior until filled.
+Rename or drop keys a project does not use (for example `WEBHOOK_SECRET` without the webhook edge).
 
 ## Conventions
 
@@ -26,30 +58,22 @@ key per trust boundary (for example `personal`, `staging`, `prod`) so a compromi
 - `sops` reads `~/.config/sops/age/keys.txt` by default (or `SOPS_AGE_KEY_FILE`); keep the keys you work with there.
 - Every file should also list the maintainer's personal key as a recipient, so any file can be edited locally.
 
-## Creating `.sops.yaml`
+## `.sops.yaml` and adding recipients
 
-`.sops.yaml` maps each path to its recipients (public keys only):
+`.sops.yaml` maps each path to its recipients (public keys only). The template's lists only the maintainer's personal key
+(a public key, safe to commit) for every file above. A project adds its own recipients per environment: put the staging
+and prod public keys in the `age` field of the matching rules (comma separated, personal key first), for example
 
 ```yaml
-creation_rules:
-    - path_regex: ^\.github/secrets/beta\.enc\.yaml$
-      age: >-
-          age1<personal public key>,
-          age1<staging public key>
-    - path_regex: ^\.github/secrets/stable\.enc\.yaml$
-      age: >-
-          age1<personal public key>,
-          age1<prod public key>
-    - path_regex: ^(backend|frontend)/dev\.enc\.env$
-      age: age1<personal public key>
-    - path_regex: ^(backend|frontend|packages/sql)/local\.enc\.env$
-      age: age1<personal public key>
-    - path_regex: ^infra/cloud/bootstrap\.enc\.env$
-      age: age1<personal public key>
+- path_regex: ^\.github/secrets/beta\.enc\.yaml$
+  age: >-
+      age1<personal public key>,
+      age1<staging public key>
 ```
 
-For Kubernetes `Secret`/`SopsSecret` manifests add `encrypted_suffix: Templates` (or `encrypted_regex`) so names and
-namespaces stay reviewable and only the values are encrypted.
+then run `sops updatekeys <file>` on every file the rule matches. Replace the personal key as well when the project has a
+different maintainer: re-key every file with `sops updatekeys`. Kubernetes `SopsSecret` rules carry
+`encrypted_suffix: Templates`, so names and namespaces stay reviewable and only the values are encrypted.
 
 ## Everyday use
 
@@ -60,8 +84,10 @@ sops set .github/secrets/beta.enc.yaml '["API_TOKEN"]' '"value"'
 sops exec-env path/to/file.enc.env 'command'                # run a command with the values as environment
 ```
 
-Adding a recipient: edit `.sops.yaml`, then run `sops updatekeys <file>` on every file of the rule. Rotating a value
-that a removed recipient could read means changing the value itself, not only the recipients.
+Add a key to a file with `sops set <file> '["KEY"]' '""'` (YAML) or by editing it. Kubernetes files keep keys under
+`spec.secretTemplates[0].stringData`. `.github/secrets/*.enc.yaml` hold flat string values; binary material (keystore, `.p12`,
+provisioning profile) goes in as base64. Rotating a value that a removed recipient could read means changing the value itself,
+not only the recipients.
 
 ## Local development and bootstrap
 
@@ -75,7 +101,7 @@ resolves on its own, first match wins (change it with `--order`, see `sops-run -
 
 A missing file, a missing `sops` or a failed decryption (no key) only skips step 1, with a one-line warning, so contributors and
 CI without the key keep working with their own environment or `.env`.
-The template ships no `dev.enc.env`: create one per package with `sops backend/dev.enc.env` once the project has its `.sops.yaml`, and keep only
+The template ships a value-less `dev.enc.env` per package (see [Files](#files)): fill it with `sops backend/dev.enc.env`, and keep only
 per-person variables (database URLs, ports, local flags) in `.env` / `.env.example` or in `local.enc.env`.
 
 The per-person variables (database, Redis and RabbitMQ URLs, ports, local flags) that used to live in `.env` can be encrypted too, in
@@ -111,6 +137,49 @@ environment and a local `.env`). It adds one thing: `TF_SECRET`, the OpenTofu st
 key provider. `TF_SECRET` may also come from the machine environment (see `cd.md` for the trade-off of keeping it in SOPS). The AWS
 credentials come from the CLI (see `cd.md`).
 
+## Kubernetes (sops-secrets-operator)
+
+`infra/kubernetes/argocd/sops-operator.yaml` installs the operator (Helm chart pinned) into the namespace `sops-operator`;
+`overlays/*/secret.enc.yaml` is a regular resource of each overlay, so Argo CD applies the `SopsSecret` and the operator
+creates the Secret `ts-monorepo-env`. The Deployments, the worker and the PreSync migrate Job read it with
+`envFrom: ts-monorepo-env`. The files are a `SopsSecret` (`isindir.github.com/v1alpha3`); only `spec.secretTemplates` is encrypted
+(`encrypted_suffix: Templates`).
+
+One-time bootstrap (by a person; nothing here is automated):
+
+1. Create the key Secret. If staging and prod run in the same cluster the operator holds both keys:
+
+    ```sh
+    kubectl create namespace sops-operator
+    cat ~/.config/sops/age/staging.txt ~/.config/sops/age/prod.txt |
+      kubectl -n sops-operator create secret generic sops-age-keys --from-file=keys.txt=/dev/stdin
+    ```
+
+2. `kubectl apply -f infra/kubernetes/argocd/project.yaml -f infra/kubernetes/argocd/sops-operator.yaml`.
+3. Fill the real values: `sops infra/kubernetes/overlays/<env>/secret.enc.yaml`, commit, push.
+4. Migrating from a hand-made Secret: delete `ts-monorepo-env` right before the first sync (running pods keep their loaded
+   environment). The PreSync migrate Job runs before the `SopsSecret` exists on the first sync, so create the Secret first with
+   `argocd app sync ts-monorepo-<env> --resource isindir.github.com:SopsSecret:ts-monorepo-env`, then sync normally. The same applies
+   to a brand-new namespace.
+
+Isolation between staging and prod is at the repository and CI level; inside a shared cluster the operator can decrypt both.
+The shipped files have empty values: never sync them to an environment that is already running, because the operator would
+replace the working Secret with them.
+
+## Compose (production host)
+
+`compose.production.yaml` reads `env_file: .env`, and `sops exec-env` would only set the environment of the compose CLI, not of
+the containers, so decrypt to the file for the deploy and delete it afterwards:
+
+```sh
+export SOPS_AGE_KEY_FILE=/path/to/prod.txt
+(umask 077 && sops decrypt --output .env infra/compose/production.enc.env)
+docker compose -f compose.production.yaml pull && docker compose -f compose.production.yaml up -d
+shred -u .env
+```
+
+The host needs `sops` and the `prod` age key. `.env` is gitignored.
+
 ## GitHub Actions
 
 `.github/actions/sops-env` installs a pinned, checksum-verified SOPS, decrypts `.github/secrets/<channel>.enc.yaml`
@@ -134,6 +203,7 @@ steps:
   and every `vars.*`.
 - Never call the action from a `pull_request` workflow that runs fork code.
 - Secrets are read from the commit the workflow runs on: change a value with a normal commit of the encrypted file.
-- The existing workflows still read plain GitHub secrets. Migrate a workflow by creating the project's `.sops.yaml` and
-  `.github/secrets/<channel>.enc.yaml` with `sops`, adding the action after checkout and replacing `secrets.X` with
-  `env.X` for the migrated values.
+- Not migrated, because they are needed before any decryption or issued by GitHub: `GITHUB_TOKEN`, the OIDC role, the R2
+  credentials written by `infra/cloud/bootstrap`, and every `vars.*`.
+- A workflow that needs a value adds the action after checkout and reads `env.X`. The infra workflow added by the CD sync reads
+  `WEBHOOK_SECRET` from the channel file.
