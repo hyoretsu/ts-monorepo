@@ -71,9 +71,39 @@ and prod public keys in the `age` field of the matching rules (comma separated, 
       age1<staging public key>
 ```
 
-then run `sops updatekeys <file>` on every file the rule matches. Replace the personal key as well when the project has a
+then run `sops updatekeys <file>` on every file the rule matches, or let `bun run sops:add` do both for a new key (see
+[Access](#access-who-can-read-who-can-grant)). Replace the personal key as well when the project has a
 different maintainer: re-key every file with `sops updatekeys`. Kubernetes `SopsSecret` rules carry
 `encrypted_suffix: Templates`, so names and namespaces stay reviewable and only the values are encrypted.
+
+## Access: who can read, who can grant
+
+`.sops.yaml` is only the configuration `sops` reads when it **creates** or **re-keys** a file. The real access list (the
+recipients) lives in the header of each encrypted file, so editing `.sops.yaml` alone grants nothing. Adding a recipient
+to a file takes `sops updatekeys`, which needs the private key of a **current** recipient: a person who cannot read a file
+cannot add themselves to it. Granting access therefore always passes through someone who already has it, and the risk to
+manage is review, not self-service. Keep `.sops.yaml` and `*.enc.*` under required review (CODEOWNERS plus branch
+protection), and re-key only after confirming whose key it is.
+
+Adding a teammate or a new cluster/CI identity:
+
+1. They generate their own key and send you only the public key (`age1...`): `age-keygen -pq=false -o ~/.config/sops/age/keys.txt`
+   (`age-keygen -y <file>` prints the public key again). The private key never leaves their machine.
+2. You grant exactly the files they need, `--to` takes a substring of a rule path (or `all`) and is required on purpose:
+
+    ```sh
+    bun run sops:add age1... --to dev --dry-run   # shows the rules and files it would touch
+    bun run sops:add age1... --to dev             # asks, edits .sops.yaml, runs `sops updatekeys` on those files
+    ```
+
+    A developer usually gets `dev`; staging/prod files and `bootstrap.enc.env` stay with the owners. The command can be repeated
+    safely, rejects private keys and post-quantum keys (SOPS does not read them), and never reads or prints a secret value.
+
+3. Commit `.sops.yaml` and the re-keyed files together; the teammate pulls and runs `sops backend/dev.enc.env`.
+
+Removing someone is manual on purpose: delete their key from `.sops.yaml`, run `sops updatekeys <file>`, then rotate the values
+they could read (git history keeps the old ciphertext). Encrypted files do not merge by hand: on a conflict keep one side and
+redo the other side's edit with `sops`.
 
 ## Everyday use
 
