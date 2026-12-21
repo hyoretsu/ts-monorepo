@@ -191,7 +191,6 @@ services:
       test: ["CMD", "sh", "/app/scripts/dev-healthcheck.sh", "frontend"]
     labels:
       caddy: template.hyoretsu.com
-      caddy.import: vite_guard
       caddy.log: ""
       caddy.reverse_proxy: "{{upstreams 5173}}"
 

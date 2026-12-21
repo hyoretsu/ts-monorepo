@@ -72,7 +72,7 @@ readable by code running in it. `routeTree.gen.ts` can be rewritten by a comprom
 
 ## Edge filter
 
-The reverse proxy refuses the exploit shape on the public development hosts (`vite_guard` in `/opt/caddy/snippets.conf` on the development host; the compose labels import it): a
+The reverse proxy refuses the exploit shape on the public development hosts (`vite_guard`, imported by the `cloudflare_tls` snippet in `/opt/caddy/snippets.conf`, outside the repo, and applied to every site automatically; projects must not import `vite_guard` themselves, since it would define the matcher twice): a
 `/@id/__vite-browser-external:` module id may only contain a bare module name. `/@fs/` is not blocked because the dev app loads files
 through it. This is a stopgap; the fix is a patched Vite and keeping the dev server off the public internet where possible.
 
