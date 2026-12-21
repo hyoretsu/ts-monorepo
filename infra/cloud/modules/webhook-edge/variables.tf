@@ -1,6 +1,6 @@
 variable "name_prefix" {
   type        = string
-  description = "Resource name prefix, e.g. ts-monorepo-beta."
+  description = "Resource name prefix, e.g. ts-monorepo-staging."
 }
 
 variable "lambda_bundle" {

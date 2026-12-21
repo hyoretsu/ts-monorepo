@@ -2,8 +2,8 @@
 # The template ships only the maintainer's personal key, so every file can be edited locally. Each project adds its
 # own recipients per environment: list them in the `age` field of the rule (comma separated, after the personal key),
 # then run `sops updatekeys <file>` on every file the rule matches.
-#   staging: cluster operator and the beta workflows (secret SOPS_AGE_KEY_BETA)
-#   prod:    cluster operator, the compose deploy and the stable workflows (secret SOPS_AGE_KEY_STABLE)
+#   staging: cluster operator and the nightly workflows and infra staging (secret SOPS_AGE_KEY_STAGING)
+#   prod:    cluster operator, the compose deploy and the stable release and infra production (secret SOPS_AGE_KEY_PRODUCTION)
 creation_rules:
   # Local development and the bootstrap run on the maintainer's machine only: no cluster or workflow reads them.
   - path_regex: ^(backend|frontend)/dev\.enc\.env$
@@ -23,7 +23,7 @@ creation_rules:
     age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
   - path_regex: ^infra/compose/production\.enc\.env$
     age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
-  - path_regex: ^\.github/secrets/beta\.enc\.yaml$
+  - path_regex: ^\.github/secrets/staging\.enc\.yaml$
     age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
-  - path_regex: ^\.github/secrets/stable\.enc\.yaml$
+  - path_regex: ^\.github/secrets/production\.enc\.yaml$
     age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk

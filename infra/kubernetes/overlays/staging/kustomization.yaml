@@ -10,11 +10,11 @@ configMapGenerator:
       - config.js
 images:
   - name: ghcr.io/hyoretsu/ts-monorepo_backend
-    newTag: beta
+    newTag: nightly
   - name: ghcr.io/hyoretsu/ts-monorepo_frontend
-    newTag: beta
+    newTag: nightly
   - name: ghcr.io/hyoretsu/ts-monorepo_worker
-    newTag: beta
+    newTag: nightly
 patches:
   - target: { kind: Ingress, name: ts-monorepo }
     patch: |-

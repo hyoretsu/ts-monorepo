@@ -6,7 +6,7 @@ name: CD - stable
 # `main` that moved meanwhile aborts before anything is published). The verified `sha-<commit>` images are
 # retagged `stable` + `X.Y.Z` (no rebuild; the release commit only changes versions), apps are built from the
 # release commit with the final version and published as an immutable release, and the bundle goes to the
-# Google Play `production` track. A failed run is retried by re-running its failed jobs. Beta lives in beta.yml.
+# Google Play `production` track. A failed run is retried by re-running its failed jobs. Nightly lives in nightly.yml.
 on:
   workflow_dispatch:
     inputs:
@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Fails fast when there is nothing releasable: no wait, the beta run must already be done.
+  # Fails fast when there is nothing releasable: no wait, the nightly run must already be done.
   verify:
     name: Verify the commit
     runs-on: ubuntu-latest
@@ -74,7 +74,7 @@ jobs:
           images=$(jq -r --arg repo "${REPOSITORY,,}" '.[] | "\($repo)_\(.service)\(.variant.suffix)"' <<< "$MATRIX")
           for image in $images; do
             if ! docker buildx imagetools inspect "$image:sha-$GITHUB_SHA" >/dev/null 2>&1; then
-              echo "::error::$image:sha-$GITHUB_SHA does not exist. Wait for the beta run of $GITHUB_SHA to finish (or fix it) and run this workflow again."
+              echo "::error::$image:sha-$GITHUB_SHA does not exist. Wait for the nightly run of $GITHUB_SHA to finish (or fix it) and run this workflow again."
               exit 1
             fi
           done
@@ -155,7 +155,7 @@ jobs:
       sha: ${{ needs.release.outputs.sha }}
 
   # Every recorded version holds the upcoming release; once it is published, move them to the next patch so the
-  # following betas sort above it. Skipped (not failed) apps leave the version untouched for a re-run.
+  # following nightlies sort above it. Skipped (not failed) apps leave the version untouched for a re-run.
   bump:
     name: Bump next patch version
     needs: apps

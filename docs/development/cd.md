@@ -2,31 +2,38 @@
 
 ## Release channels
 
-Everything merged to `main` is **beta**; **stable** is a manual release of `main`: run `stable.yml` with a version.
+Everything merged to `main` is **nightly**; **stable** is a manual release of `main`: run `stable.yml` with a version.
+
+Two vocabularies, never mixed: the **channel** (`nightly`, `stable`) names a build and tags its images, releases and updater
+manifests; the **environment** (`staging`, `production`) names where it runs and names the SOPS files, the age keys
+(`SOPS_AGE_KEY_STAGING`, `SOPS_AGE_KEY_PRODUCTION`), the OpenTofu environments and the GitHub environments. Nightly runs
+against staging and stable against production. Names fixed by third parties stay as they are: the Google Play `beta` and
+`production` tracks.
+
 Delivery is split by trigger, so each run only contains what applies to it:
 
 | Workflow                 | Trigger                                                                               | Does                                                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`                 | pull request, or called by `beta.yml`                                                 | checks (type-check, build, tests of the affected packages)                                                                  |
-| `beta.yml`               | push to `main`                                                                        | CI, then beta images and beta apps                                                                                          |
+| `ci.yml`                 | pull request, or called by `nightly.yml`                                              | checks (type-check, build, tests of the affected packages)                                                                  |
+| `nightly.yml`            | push to `main`                                                                        | CI, then nightly images and nightly apps                                                                                    |
 | `stable.yml`             | manual (`workflow_dispatch`, input `version`), on `main`                              | `verify`, `release` (version commit and tag), `promote` (image retag), `apps` (stable apps), `bump` (next patch on `main`)  |
 | `apps.yml`               | called by the two above (`channel`, `platform`, `publish`, `variants`, `sha`)         | plan, native builds, GitHub release, updater mirror, Google Play; `sha` selects the commit to build (default: the caller's) |
 | `infra.yml`              | pull request / push to `main` touching `infra/cloud/**` or the Lambda sources, manual | OpenTofu `fmt`, `validate`, `plan` and `apply` of the webhook edge ([Infrastructure (OpenTofu)](#infrastructure-opentofu))  |
 | `grafana-dashboards.yml` | see [the observability guide](observability.md)                                       | pushes the dashboards to Grafana                                                                                            |
 
-`beta.yml` runs CI first and publishes only if it passes (CI is called as a reusable workflow, so the checks run once per commit):
+`nightly.yml` runs CI first and publishes only if it passes (CI is called as a reusable workflow, so the checks run once per commit):
 
-| Channel | Trigger                                         | Images                                                                        | Apps                                                      | Google Play        |
-| ------- | ----------------------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------ |
-| beta    | push to `main`, after CI                        | `beta` and `sha-<commit>`                                                     | rolling `beta` prerelease, version `X.Y.Z-beta.<run>`     | `beta` track       |
-| stable  | `stable.yml` run on `main` with `version=X.Y.Z` | the commit's `sha-<commit>` images retagged `stable` and `X.Y.Z` (no rebuild) | immutable `vX.Y.Z` release, built from the release commit | `production` track |
+| Channel | Trigger                                         | Images                                                                        | Apps                                                        | Google Play        |
+| ------- | ----------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------ |
+| nightly | push to `main`, after CI                        | `nightly` and `sha-<commit>`                                                  | rolling `nightly` prerelease, version `X.Y.Z-nightly.<run>` | `beta` track       |
+| stable  | `stable.yml` run on `main` with `version=X.Y.Z` | the commit's `sha-<commit>` images retagged `stable` and `X.Y.Z` (no rebuild) | immutable `vX.Y.Z` release, built from the release commit   | `production` track |
 
 There is no `latest` tag. Library packages never become container targets. No workflow
 deploys containers to a server or runs database migrations: production migrations run on the
 server through the `migrate` service in `compose.production.yaml` (see
 [Migrations on deploy](#migrations-on-deploy)).
 
-Releasing: merge to `main` and wait for the main pipeline (`beta.yml`, which runs the integration and E2E tests and
+Releasing: merge to `main` and wait for the main pipeline (`nightly.yml`, which runs the integration and E2E tests and
 publishes the `sha-<commit>` images) to finish, then run, on the `main` branch:
 
 ```sh
@@ -44,10 +51,10 @@ The run is five jobs:
    overwrites a version that already points at another build.
 4. `apps` calls `apps.yml` for the stable channel with the release commit's `sha`: native apps with the final version, the
    immutable GitHub release, the updater mirror and the Google Play `production` upload.
-5. `bump` commits `chore: start X.Y.(Z+1) [skip ci]` to `main` so later betas sort above the release (see the end of this
+5. `bump` commits `chore: start X.Y.(Z+1) [skip ci]` to `main` so later nightlies sort above the release (see the end of this
    page).
 
-The version files hold the **upcoming** release between runs: beta builds are `<it>-beta.<run>` and sort below it. Beta app builds
+The version files hold the **upcoming** release between runs: nightly builds are `<it>-nightly.<run>` and sort below it. Nightly app builds
 are skipped (with a notice) while `main` still holds an already released version.
 
 ### API URL per environment
@@ -64,7 +71,7 @@ year), so a changed file takes effect on the next page load.
 - **Compose:** `compose.production.yaml` bind-mounts `infra/compose/frontend-config.js` (a sample; set your API URL).
 - On any other platform mount the environment's file at the same path.
 
-The same image therefore serves beta and stable against different backends and stable still only retags. Native apps
+The same image therefore serves nightly and stable against different backends and stable still only retags. Native apps
 cannot read a server file: `apps.yml` keeps inlining `VITE_API_URL`/`VITE_CDN_URL` and needs a build per environment.
 A new key goes in `AppConfig` (`runtime-config.ts`) and in each environment's `config.js`.
 
@@ -76,7 +83,7 @@ backend image and runs `bun run migrate:deploy` from `packages/sql`. The `api` a
 start only after migrations succeed; a failed migration aborts `docker compose up`
 and keeps the previous containers running. The command is whatever the SQL
 package's `migrate:deploy` script does, so the compose file does not depend on a
-specific migration tool. `IMAGE_TAG` selects the channel (`stable` by default, `beta` for
+specific migration tool. `IMAGE_TAG` selects the channel (`stable` by default, `nightly` for
 main builds); `BACKEND_IMAGE` overrides the backend image; pin images by digest for real deploys. Deploy with
 `docker compose -f compose.production.yaml pull && docker compose -f compose.production.yaml up -d`.
 
@@ -89,17 +96,17 @@ contract in a later release).
 CI (type-check, build and integration/E2E tests of the affected packages) runs first on every
 main push. Backend and frontend are not built a second time by CI there, because their image builds
 compile them. Only then do images publish; any CI failure publishes nothing. CI computes the affected
-packages once, against the last successful `beta.yml` run, and `beta.yml` reuses that result.
+packages once, against the last successful `nightly.yml` run, and `nightly.yml` reuses that result.
 
 Backend changes select API and worker; frontend changes select the web image. Turbo detects
-transitive dependents. Manual dispatch (`beta.yml`, after CI) selects `all`, `backend`, `worker` or
+transitive dependents. Manual dispatch (`nightly.yml`, after CI) selects `all`, `backend`, `worker` or
 `frontend`. Builds run in parallel (maximum six), with separate layer caches per service/variant.
-Images are built for `linux/amd64` and `linux/arm64` in one job, with arm64 emulated by QEMU (slower; no native runner). Built images receive `beta` and the full `sha-<commit>` tag. Services CI found unaffected are not
-rebuilt: the current `beta` image is also tagged `sha-<commit>`, so every commit that passed main
+Images are built for `linux/amd64` and `linux/arm64` in one job, with arm64 emulated by QEMU (slower; no native runner). Built images receive `nightly` and the full `sha-<commit>` tag. Services CI found unaffected are not
+rebuilt: the current `nightly` image is also tagged `sha-<commit>`, so every commit that passed main
 has a complete image set and a tag can promote it.
 
 Workflow concurrency serializes publications per ref, without canceling a
-partially published run (that would leave `beta` and the registry cache half
+partially published run (that would leave `nightly` and the registry cache half
 updated). Pushes that arrive meanwhile wait in the same group; intermediate pending runs are
 replaced, so CI diffs against the last successful push run instead of the previous push and no
 replaced commit's changes are skipped. Image digests are in the job summary (see the publication
@@ -109,22 +116,22 @@ summary), not by tag.
 
 Set repository variables `VITE_API_URL` and `VITE_APP_URL` to HTTPS production
 URLs. Optionally set `VITE_CDN_URL` to the media CDN base URL (enables `cdnSrcSet` image variants). They reach both native/web builds and Turbo's frontend build cache key.
-Set `DATABASE_URL` for the existing SQL/codegen build pipeline: the GitHub Actions secret `DATABASE_URL` for `ci.yml` (pull requests run no SOPS step), the same key in `.github/secrets/beta.enc.yaml` for the `beta.yml` image builds. Dependency install
+Set `DATABASE_URL` for the existing SQL/codegen build pipeline: the GitHub Actions secret `DATABASE_URL` for `ci.yml` (pull requests run no SOPS step), the same key in `.github/secrets/staging.enc.yaml` for the `nightly.yml` image builds. Dependency install
 uses the root `packageManager` Bun version and `--frozen-lockfile --ignore-scripts`;
 the explicit build generates contracts. Docker stages use that same Bun version.
 Rust compiler is pinned in `apps.yml`; update deliberately with Cargo.lock.
 Third-party workflow actions are pinned to commit SHAs with version comments.
 
-- **Beta apps** build on a main push whose CI passed and affected the frontend. By default only
+- **Nightly apps** build on a main push whose CI passed and affected the frontend. By default only
   Windows, Linux and Android build, because macOS and iOS runners cost ten times a Linux one; set
-  repository variable `BETA_APP_PLATFORMS` (for example `all`, or `windows,linux,macos,android`) to
-  change it. They publish to one rolling prerelease named `beta`, recreated on every build, so
-  there is no release noise. Versions are `X.Y.Z-beta.<run number>`, injected into the Tauri config
+  repository variable `NIGHTLY_APP_PLATFORMS` (for example `all`, or `windows,linux,macos,android`) to
+  change it. They publish to one rolling prerelease named `nightly`, recreated on every build, so
+  there is no release noise. Versions are `X.Y.Z-nightly.<run number>`, injected into the Tauri config
   overlay at build time; the file itself is untouched.
 - **Stable apps** build Windows (cross-compiled on Linux), Linux, macOS, Android and iOS in
   parallel (maximum five) from the release commit of `stable.yml`. `X.Y.Z` must equal the native version in
   the Tauri config and the existing `vX.Y.Z` tag must point at the built commit (`release` guarantees both). Manual dispatch of
-  `beta.yml` can build only desktop, Android or iOS and only uploads Actions artifacts; publishing happens exclusively through
+  `nightly.yml` can build only desktop, Android or iOS and only uploads Actions artifacts; publishing happens exclusively through
   pushes to `main` and `stable.yml`. To retry a failed stable run, re-run its failed jobs (not a new run: the tag exists, so a new
   run with the same version is refused); `promote` and the apps tolerate being repeated.
 
@@ -152,7 +159,7 @@ One-time setup (run locally; nothing leaves the machine automatically):
 
 1. `bunx tauri signer generate -w ~/.tauri/updater.key` creates the signing key pair.
 2. Add `TAURI_SIGNING_PRIVATE_KEY` (file contents) and
-   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` to `.github/secrets/<channel>.enc.yaml` (with `sops set`, see [the secrets guide](secrets.md#github-actions)), and variable `TAURI_UPDATER_PUBKEY` (the
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` to `.github/secrets/<environment>.enc.yaml` (with `sops set`, see [the secrets guide](secrets.md#github-actions)), and variable `TAURI_UPDATER_PUBKEY` (the
    `.pub` contents).
 3. Never lose the private key: apps signed with another key can never update and
    need a manual reinstall.
@@ -168,23 +175,23 @@ different brands apart.
 
 The channel is compiled into the app through its updater endpoints, so each app follows its own channel:
 
-| Build  | GitHub manifest                                   | CDN manifest                         |
-| ------ | ------------------------------------------------- | ------------------------------------ |
-| stable | `releases/latest/download/updater-<variant>.json` | `updates/<variant>/latest.json`      |
-| beta   | `releases/download/beta/updater-<variant>.json`   | `updates/<variant>/beta/latest.json` |
+| Build   | GitHub manifest                                    | CDN manifest                            |
+| ------- | -------------------------------------------------- | --------------------------------------- |
+| stable  | `releases/latest/download/updater-<variant>.json`  | `updates/<variant>/latest.json`         |
+| nightly | `releases/download/nightly/updater-<variant>.json` | `updates/<variant>/nightly/latest.json` |
 
-A stable release also replaces the beta channel's manifests, so beta installs update to the
-stable build when it ships, and keep following betas afterwards (`X.Y.Z-beta.N` sorts below `X.Y.Z`
+A stable release also replaces the nightly channel's manifests, so nightly installs update to the
+stable build when it ships, and keep following nightlies afterwards (`X.Y.Z-nightly.N` sorts below `X.Y.Z`
 and above the previous release). Only the repository's latest stable release is served to stable
-installs, so betas never update them.
+installs, so nightlies never update them.
 
 **Private repositories:** installed apps cannot read GitHub releases, so the release job can mirror
 payloads and manifests into the public media bucket. Set `S3_ACCESS_KEY_ID` and
-`S3_SECRET_ACCESS_KEY` in `.github/secrets/<channel>.enc.yaml` and variables `VITE_CDN_URL`, `S3_BUCKET`, `S3_ENDPOINT` and optionally
+`S3_SECRET_ACCESS_KEY` in `.github/secrets/<environment>.enc.yaml` and variables `VITE_CDN_URL`, `S3_BUCKET`, `S3_ENDPOINT` and optionally
 `S3_PREFIX` (the same bucket the backend uses; the CDN serves the prefix root).
-`publish-updater-cdn.py` uploads `updates/<variant>[/beta]/<version>/<payload>` and then the channel's
-`latest.json` (skipping with a notice when unconfigured). Beta payloads pile up with every main build:
-add a lifecycle rule expiring `updates/*/beta/` objects after a few weeks.
+`publish-updater-cdn.py` uploads `updates/<variant>[/nightly]/<version>/<payload>` and then the channel's
+`latest.json` (skipping with a notice when unconfigured). Nightly payloads pile up with every main build:
+add a lifecycle rule expiring `updates/*/nightly/` objects after a few weeks.
 When `VITE_CDN_URL` is set, `build-native.py` lists the CDN manifest first and the GitHub one second;
 the updater tries endpoints in order, so public repositories keep working without any bucket. The
 signature protects integrity, so a public bucket is safe.
@@ -207,7 +214,7 @@ GitHub bills Linux 1x, Windows 2x and macOS 10x. To spend the least:
   neither it nor Tauri's bundler can produce a Tauri `.app`/`.dmg` or Xcode project off
   macOS, so there is no supported Linux path. Cost is limited instead by building only
   the published bundle (`--bundles dmg`), Rust/Bun caches, stable-only macOS/iOS builds by default
-  (`BETA_APP_PLATFORMS`) and frontend-only beta triggers.
+  (`NIGHTLY_APP_PLATFORMS`) and frontend-only nightly triggers.
 - Each build only bundles what is published; `CARGO_INCREMENTAL=0` keeps caches small.
 - Android also caches Gradle. CI cancels superseded PR runs (and build-only app
   dispatches; publishing runs are never cancelled), caches Playwright browsers and the
@@ -228,7 +235,7 @@ GitHub bills Linux 1x, Windows 2x and macOS 10x. To spend the least:
 
 ## Android signing and Play
 
-Release builds require, in `.github/secrets/<channel>.enc.yaml`, `ANDROID_KEYSTORE_BASE64` (base64 PKCS#12),
+Release builds require, in `.github/secrets/<environment>.enc.yaml`, `ANDROID_KEYSTORE_BASE64` (base64 PKCS#12),
 `ANDROID_KEYSTORE_PASSWORD` (store and key password), and `ANDROID_KEY_ALIAS`.
 Without these, manual build-only runs create debug APKs; releases fail preflight.
 Generated Android projects are initialized after applying branding. Signing files
@@ -243,15 +250,15 @@ Update these together as Google Play target policy evolves.
 supplied through a Tauri config overlay. The offset exceeds the old epoch-minute
 scheme. Attempts 1-99 are supported. Preserve the workflow identity/run counter;
 if migrating from another numbering scheme, verify the next number exceeds Play's
-last uploaded version. Codes do not depend on Git commit timestamps, and every beta and
+last uploaded version. Codes do not depend on Git commit timestamps, and every nightly and
 stable build gets its own, higher one.
 
 Google Play is part of the same pipeline instead of a separate promotion: the `play` job
 runs after the GitHub release, downloads the signed AAB built **by that same run** (so no
-artifact can expire before use), verifies it against the build metadata and uploads it: beta
-builds to the `beta` track, stable builds to `production`. Enable it with repository variable
+artifact can expire before use), verifies it against the build metadata and uploads it: nightly
+builds to the `beta` track (Google Play's name for open testing), stable builds to `production`. Enable it with repository variable
 `GOOGLE_PLAY_ENABLED=true` and configure the GitHub environments
-`google-play-beta` and `google-play-production` (the service account JSON itself is `PLAY_SERVICE_ACCOUNT_JSON` in `.github/secrets/<channel>.enc.yaml`); add required reviewers to the production
+`google-play-beta` and `google-play-production` (the service account JSON itself is `PLAY_SERVICE_ACCOUNT_JSON` in `.github/secrets/<environment>.enc.yaml`); add required reviewers to the production
 environment so a stable release waits for approval before reaching users. Uploads serialize across
 runs, while variant uploads run in parallel. Retry failed upload jobs from the same run; never
 rebuild an already published version.
@@ -264,7 +271,7 @@ and builds an unsigned ARM64 simulator `.app`, distributed as
 use an Apple Silicon simulator to run it. It needs no Apple Developer credentials.
 
 For a device IPA set repository variable `IOS_SIGNING_ENABLED=true` and
-`APPLE_DEVELOPMENT_TEAM`, then provide, in `.github/secrets/<channel>.enc.yaml`, `IOS_CERTIFICATE` (base64 `.p12`),
+`APPLE_DEVELOPMENT_TEAM`, then provide, in `.github/secrets/<environment>.enc.yaml`, `IOS_CERTIFICATE` (base64 `.p12`),
 `IOS_CERTIFICATE_PASSWORD` and `IOS_MOBILE_PROVISION` (base64 App Store provisioning
 profile). The profile must match the app identifier and signing team. Tauri imports
 temporary signing material and exports with `app-store-connect`. The build number
@@ -277,7 +284,7 @@ attached to the GitHub release; App Store Connect/TestFlight upload is not confi
 In the template, `VARIANTS` is a newline-separated list of branding slugs.
 Manual `variants` input accepts comma-separated slugs and overrides it. Empty
 selection builds the default brand. Images and native apps preserve a matrix per
-variant. All variants share one version/release (and one rolling `beta` prerelease); filenames and caches carry
+variant. All variants share one version/release (and one rolling `nightly` prerelease); filenames and caches carry
 variant suffixes. Update `branding/defaults/tauri.conf.json` for the upcoming release version.
 Variant branding still uses the template's configured database and asset sources.
 Native initialization follows branding so generated projects use its identifier.
@@ -295,7 +302,7 @@ it creates the role that a workflow would assume. The role and environments are 
 [Infrastructure (OpenTofu)](#infrastructure-opentofu)).
 
 1. **Prerequisites, by hand, once:**
-    - `gh` (GitHub CLI, logged in), `age-keygen` and `sops` installed: the bootstrap creates the per-project SOPS keys (`SOPS_AGE_KEY_BETA` and `SOPS_AGE_KEY_STABLE`, which `infra.yml`, `beta.yml` and `apps.yml` need to decrypt `.github/secrets/<channel>.enc.yaml`, see [the secrets guide](secrets.md#github-actions)) itself, see step 2.
+    - `gh` (GitHub CLI, logged in), `age-keygen` and `sops` installed: the bootstrap creates the per-project SOPS keys (`SOPS_AGE_KEY_STAGING` and `SOPS_AGE_KEY_PRODUCTION`, which `infra.yml`, `nightly.yml` and `apps.yml` need to decrypt `.github/secrets/<environment>.enc.yaml`, see [the secrets guide](secrets.md#github-actions)) itself, see step 2.
     - An account-level Cloudflare token (`CLOUDFLARE_API_TOKEN`) with Account → Workers R2 Storage: Edit and Account → Account API Tokens: Edit (the bootstrap creates an R2-only token for CI, so CI never gets this one), and the account id.
     - A GitHub token that administers the repository (`GITHUB_TOKEN`: environments, variables, secrets and, for the branch ruleset,
       Administration) and your numeric user id. Rulesets on a private repository need a GitHub plan that supports them; without one,
@@ -351,8 +358,8 @@ it creates the role that a workflow would assume. The role and environments are 
     ```
 
     `apply` and `adopt` first run `scripts/sops-keys.ts` (also `bun run sops:keys`; skip it with `--no-keys`). For each channel with
-    SOPS files (staging: `SOPS_AGE_KEY_BETA`; prod: `SOPS_AGE_KEY_STABLE`) it looks at two things: the key file
-    `~/.config/sops/age/<repo>-<channel>.txt` on this machine and the secret in GitHub. When neither exists it generates the key
+    SOPS files (staging: `SOPS_AGE_KEY_STAGING`; prod: `SOPS_AGE_KEY_PRODUCTION`) it looks at two things: the key file
+    `~/.config/sops/age/<repo>-<environment>.txt` on this machine and the secret in GitHub. When neither exists it generates the key
     (`age-keygen -pq=false`, mode 600), grants its public key on that channel's SOPS files (`sops:add`, which re-keys them; you must
     be a current recipient) and stores the private key as the GitHub secret with `gh secret set`. When they exist it does nothing,
     and when only GitHub has the secret it warns instead of generating (a new key would silently rotate it): restore the file from
@@ -374,7 +381,7 @@ it creates the role that a workflow would assume. The role and environments are 
     per-repository part creates a bucket-wide R2 API token (its S3 credentials are written to the GitHub secrets `R2_ACCESS_KEY_ID`
     and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env` so you can recover them), the `<name_prefix>-infra` role
     (limited to `<name_prefix>-*` SQS, Lambda, IAM, logs and alarms; adjust its policy to what the repository's infra workflow manages), the
-    environments `infra-plan`, `infra-beta`, `infra-stable` (reviewers on stable) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`,
+    environments `infra-plan`, `infra-staging`, `infra-production` (reviewers on production) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`,
     `R2_ENDPOINT`, `TOFU_STATE_BUCKET`. The `github_repository` and `name_prefix` variables default to this repository; set them
     (or copy the module) for another one.
 
@@ -393,24 +400,24 @@ it creates the role that a workflow would assume. The role and environments are 
 ## Infrastructure (OpenTofu)
 
 `infra/cloud/` holds the cloud resources as OpenTofu: `bootstrap` (above), `modules/webhook-edge` (the Lambda receiver, its
-SQS queue and DLQ, the consume policy and alarms; see [the webhook edge guide](webhook-edge.md)) and `envs/beta`, `envs/stable`
+SQS queue and DLQ, the consume policy and alarms; see [the webhook edge guide](webhook-edge.md)) and `envs/staging`, `envs/production`
 (one state each, using the module). Kubernetes manifests and the Argo CD `Application`s stay in `infra/kubernetes/`.
 
-The infra workflow, `.github/workflows/infra.yml`, has a `beta` job and a `stable` job:
+The infra workflow, `.github/workflows/infra.yml`, has a `staging` job and a `production` job:
 
 - on **pull requests** touching `infra/cloud/`, `backend/src/lambda/`, `backend/scripts/export-lambda.ts` or the workflow itself
-  (environment `infra-plan`): `bun run export`, `tofu fmt -check`, `validate` and `plan` of `envs/beta`; nothing is applied. Fork
+  (environment `infra-plan`): `bun run export`, `tofu fmt -check`, `validate` and `plan` of `envs/staging`; nothing is applied. Fork
   pull requests skip the SOPS step and get no secrets;
-- on **push to `main`** with the same paths (environment `infra-beta`): the same steps, then `apply` of the saved plan;
-- **stable**: only by `workflow_dispatch` with `stable: true` (after the beta job succeeded), environment `infra-stable`, whose
-  required reviewers are the approval gate; it plans and applies `envs/stable`. `destroy` is never run by a workflow.
+- on **push to `main`** with the same paths (environment `infra-staging`): the same steps, then `apply` of the saved plan;
+- **production**: only by `workflow_dispatch` with `production: true` (after the staging job succeeded), environment `infra-production`, whose
+  required reviewers are the approval gate; it plans and applies `envs/production`. `destroy` is never run by a workflow.
 
 Both jobs assume the AWS role `vars.INFRA_ROLE_ARN` through OIDC (`vars.AWS_REGION`) and initialize the R2 `s3` backend with
 `vars.TOFU_STATE_BUCKET` and `vars.R2_ENDPOINT` plus the GitHub secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, all written
-by the bootstrap. Each job loads `.github/secrets/<channel>.enc.yaml` (`SOPS_AGE_KEY_BETA` / `SOPS_AGE_KEY_STABLE`). Runs of the
+by the bootstrap. Each job loads `.github/secrets/<environment>.enc.yaml` (`SOPS_AGE_KEY_STAGING` / `SOPS_AGE_KEY_PRODUCTION`). Runs of the
 same ref queue (`concurrency` group `infra-<ref>`, never cancelled).
 
-The envs require the variable `webhook_secret`, which the workflow sets as `TF_VAR_webhook_secret` on every plan and apply step from `WEBHOOK_SECRET` of `.github/secrets/<channel>.enc.yaml` (`region` and `lambda_bundle` have defaults); it ends up in the function's environment and therefore in the state, so keep the bucket
+The envs require the variable `webhook_secret`, which the workflow sets as `TF_VAR_webhook_secret` on every plan and apply step from `WEBHOOK_SECRET` of `.github/secrets/<environment>.enc.yaml` (`region` and `lambda_bundle` have defaults); it ends up in the function's environment and therefore in the state, so keep the bucket
 private. `lambda_bundle` defaults to `backend/out/lambda/webhooks/index.mjs`, which `bun run export` in `backend/` produces
 (do not commit `out/`). If the backend's Lambda entrypoint moves, change that default and `infra/cloud/modules/webhook-edge`.
 
@@ -422,7 +429,7 @@ Local, read-only check (never apply from a laptop):
 
 ```sh
 bun run export --cwd backend
-cd infra/cloud/envs/beta && tofu init -backend=false && tofu validate
+cd infra/cloud/envs/staging && tofu init -backend=false && tofu validate
 ```
 
 After the first workflow apply: register `<function_url>webhooks/<source>` in the provider dashboard (one `sources` entry per
@@ -432,7 +439,7 @@ source in `backend/src/lambda/webhooks.ts`), set `WEBHOOK_QUEUE_URL` on the work
 ## Kubernetes and Argo CD
 
 Manifests live in `infra/kubernetes/` (Kustomize): `base/` holds the migrate hook, backend, worker, frontend, PodDisruptionBudgets
-and Ingress (class `traefik`); `overlays/staging` (namespace `ts-monorepo-staging`, image tag `beta`, hosts
+and Ingress (class `traefik`); `overlays/staging` (namespace `ts-monorepo-staging`, image tag `nightly`, hosts
 `staging.example.com` / `staging-api.example.com`) and `overlays/prod` (namespace `ts-monorepo-prod`, tag `stable`,
 `example.com` / `api.example.com`, 2 replicas of backend and frontend) only patch tag, hosts and replicas: set your real hosts
 there. `infra/kubernetes/argocd/` has the `AppProject` and the two `Application`s (staging syncs automatically, prod manually);
@@ -442,7 +449,7 @@ Migrations are an Argo CD `PreSync` Job (`ts-monorepo-migrate`) running `bun run
 compose `migrate` service. Every workload reads one Secret, `ts-monorepo-env`, committed only encrypted
 (`overlays/*/secret.enc.yaml`, a `SopsSecret` turned into the Secret by sops-secrets-operator): see
 [Secrets](secrets.md#kubernetes-sops-secrets-operator). The images are `ghcr.io/hyoretsu/ts-monorepo_{backend,worker,frontend}`
-(`ghcr.io/<owner>/<repository>_<service>`, as built by `beta.yml`).
+(`ghcr.io/<owner>/<repository>_<service>`, as built by `nightly.yml`).
 
 Ingress and TLS: the manifests assume traffic reaches the cluster through a TLS-terminating edge (for example a Cloudflare Tunnel)
 and then the cluster's Traefik Ingress, which routes by `Host`; the overlays carry no `tls` block. When Traefik is exposed as a

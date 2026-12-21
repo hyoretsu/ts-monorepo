@@ -18,7 +18,7 @@ spec:
       containers:
         - name: worker
           image: ghcr.io/hyoretsu/ts-monorepo_worker
-          # beta is a moving tag: IfNotPresent would keep the node's stale copy.
+          # nightly is a moving tag: IfNotPresent would keep the node's stale copy.
           imagePullPolicy: Always
           envFrom:
             - secretRef:

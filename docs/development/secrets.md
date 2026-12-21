@@ -17,8 +17,8 @@ fills the values with `sops`.
 | `infra/kubernetes/overlays/staging/secret.enc.yaml` | Secret `ts-monorepo-env`, namespace `ts-monorepo-staging` | sops-secrets-operator           | personal, staging                        |
 | `infra/kubernetes/overlays/prod/secret.enc.yaml`    | Secret `ts-monorepo-env`, namespace `ts-monorepo-prod`    | sops-secrets-operator           | personal, prod                           |
 | `infra/compose/production.enc.env`                  | `compose.production.yaml` (`.env`)                        | `sops decrypt` on the host      | personal, prod                           |
-| `.github/secrets/beta.enc.yaml`                     | beta/CI workflows                                         | `.github/actions/sops-env`      | personal, staging                        |
-| `.github/secrets/stable.enc.yaml`                   | stable workflows                                          | `.github/actions/sops-env`      | personal, prod                           |
+| `.github/secrets/staging.enc.yaml`                  | nightly and CI workflows                                  | `.github/actions/sops-env`      | personal, staging                        |
+| `.github/secrets/production.enc.yaml`               | stable workflows                                          | `.github/actions/sops-env`      | personal, prod                           |
 | `backend/dev.enc.env`, `frontend/dev.enc.env`       | local `dev` (replaces `.env`)                             | `sops-run`, `scripts/dev-up.ts` | personal                                 |
 | `{backend,frontend,packages/sql}/local.enc.env`     | per-person variables (replace `.env`); **untracked**      | `sops-run`                      | personal                                 |
 | `infra/cloud/bootstrap.enc.env`                     | OpenTofu bootstrap (`bun run infra:bootstrap`)            | `scripts/with-secrets.ts`       | personal                                 |
@@ -30,7 +30,7 @@ The shipped key names:
   `WEBHOOK_QUEUE_URL`, `WEBHOOK_SECRET`), plus, for the deployed environments, the ones a container needs (`API_URL`,
   `APP_URL`, `BETTER_AUTH_URL`, `CORS_WHITELIST`, `DATABASE_URL`, `RABBITMQ_URL`, `REDIS_URL`; compose also `NODE_ENV`).
 - `frontend/dev.enc.env`: `ANDROID_SHA256_FINGERPRINTS`, `APP_IDENTIFIER`, `APPLE_TEAM_ID`, `VITE_CDN_URL`.
-- `.github/secrets/<channel>.enc.yaml`: `ANDROID_*` and `IOS_*` signing material, `PLAY_SERVICE_ACCOUNT_JSON`,
+- `.github/secrets/<environment>.enc.yaml`: `ANDROID_*` and `IOS_*` signing material, `PLAY_SERVICE_ACCOUNT_JSON`,
   `TAURI_SIGNING_PRIVATE_KEY[_PASSWORD]`, `DATABASE_URL`, `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `GRAFANA_URL`/`GRAFANA_TOKEN`
   and `WEBHOOK_SECRET` (read by `infra.yml` as `TF_VAR_webhook_secret`).
 - `infra/cloud/bootstrap.enc.env`: `CLOUDFLARE_API_TOKEN`, `GITHUB_TOKEN`, `TF_SECRET`, `TF_VAR_cloudflare_account_id`,
@@ -42,7 +42,7 @@ Rename or drop keys a project does not use (for example `WEBHOOK_SECRET` without
 
 ## Conventions
 
-- `*.enc.<ext>`: SOPS ciphertext, committed (`secret.enc.yaml`, `production.enc.env`, `beta.enc.yaml`).
+- `*.enc.<ext>`: SOPS ciphertext, committed (`secret.enc.yaml`, `production.enc.env`, `staging.enc.yaml`).
 - `*.dec.<ext>`: decrypted output, gitignored and never produced by agents. Prefer `sops exec-env` or `sops decrypt`
   to stdout over any file.
 - `.env`: local development only, gitignored.
@@ -66,7 +66,7 @@ key per trust boundary (for example `personal`, `staging`, `prod`) so a compromi
 and prod public keys in the `age` field of the matching rules (comma separated, personal key first), for example
 
 ```yaml
-- path_regex: ^\.github/secrets/beta\.enc\.yaml$
+- path_regex: ^\.github/secrets/staging\.enc\.yaml$
   age: >-
       age1<personal public key>,
       age1<staging public key>
@@ -109,9 +109,9 @@ redo the other side's edit with `sops`.
 ## Everyday use
 
 ```sh
-sops .github/secrets/beta.enc.yaml                         # edit in $EDITOR, re-encrypted on save
-sops decrypt .github/secrets/beta.enc.yaml | less           # read only; never redirect to a file in the repository
-sops set .github/secrets/beta.enc.yaml '["API_TOKEN"]' '"value"'
+sops .github/secrets/staging.enc.yaml                         # edit in $EDITOR, re-encrypted on save
+sops decrypt .github/secrets/staging.enc.yaml | less           # read only; never redirect to a file in the repository
+sops set .github/secrets/staging.enc.yaml '["API_TOKEN"]' '"value"'
 sops exec-env path/to/file.enc.env 'command'                # run a command with the values as environment
 ```
 
@@ -213,7 +213,7 @@ The host needs `sops` and the `prod` age key. `.env` is gitignored.
 
 ## GitHub Actions
 
-`.github/actions/sops-env` installs a pinned, checksum-verified SOPS, decrypts `.github/secrets/<channel>.enc.yaml`
+`.github/actions/sops-env` installs a pinned, checksum-verified SOPS, decrypts `.github/secrets/<environment>.enc.yaml`
 (flat string values, base64 for binary material), masks every value and exports the non-empty ones to the following
 steps through `GITHUB_ENV`. Empty values are skipped, which keeps optional features off.
 
@@ -223,15 +223,15 @@ steps:
     - name: Load SOPS secrets
       uses: ./.github/actions/sops-env
       with:
-          channel: beta
-          age-key: ${{ secrets.SOPS_AGE_KEY_BETA }}
+          environment: staging
+          age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
     - run: ./deploy.sh # reads values as env.API_TOKEN, ${{ env.API_TOKEN }}
 ```
 
-- The only secrets left in GitHub for this are the age private keys, `SOPS_AGE_KEY_BETA` (contents of the staging key file)
-  and `SOPS_AGE_KEY_STABLE` (contents of the prod one). `bun run infra:bootstrap apply` creates both when they do not exist
-  (`scripts/sops-keys.ts`, also `bun run sops:keys`): a key per project and channel at `~/.config/sops/age/<repo>-<channel>.txt`,
-  granted on that channel's files and stored with `gh secret set`, never in the OpenTofu state.
+- The only secrets left in GitHub for this are the age private keys, `SOPS_AGE_KEY_STAGING` (contents of the staging key file)
+  and `SOPS_AGE_KEY_PRODUCTION` (contents of the prod one). `bun run infra:bootstrap apply` creates both when they do not exist
+  (`scripts/sops-keys.ts`, also `bun run sops:keys`): a key per project and environment at `~/.config/sops/age/<repo>-<environment>.txt`,
+  granted on that environment's files and stored with `gh secret set`, never in the OpenTofu state.
 - Keep out of the encrypted files whatever is needed before decryption or issued by GitHub: `GITHUB_TOKEN`, OIDC roles
   and every `vars.*`.
 - Never call the action from a `pull_request` workflow that runs fork code.
@@ -240,14 +240,14 @@ steps:
   credentials written by `infra/cloud/bootstrap`, and every `vars.*`.
 - A workflow that needs a value adds the action after checkout and reads `env.X`.
 
-Which workflow loads which channel:
+Which workflow loads which environment:
 
-| Workflow                                                        | Channel                                                                 |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `beta.yml` images, `grafana-dashboards.yml`, `infra.yml` `beta` | `beta` (`SOPS_AGE_KEY_BETA`)                                            |
-| `apps.yml`                                                      | `inputs.channel` (`beta` or `stable`), including the Google Play upload |
-| `infra.yml` `stable`                                            | `stable` (`SOPS_AGE_KEY_STABLE`)                                        |
-| `stable.yml`, `ci.yml`                                          | none directly (`stable.yml` reaches `apps.yml` with `secrets: inherit`) |
+| Workflow                                                              | Environment                                                                                         |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `nightly.yml` images, `grafana-dashboards.yml`, `infra.yml` `staging` | `staging` (`SOPS_AGE_KEY_STAGING`)                                                                  |
+| `apps.yml`                                                            | `inputs.channel` (`nightly` → `staging`, `stable` → `production`), including the Google Play upload |
+| `infra.yml` `production`                                              | `production` (`SOPS_AGE_KEY_PRODUCTION`)                                                            |
+| `stable.yml`, `ci.yml`                                                | none directly (`stable.yml` reaches `apps.yml` with `secrets: inherit`)                             |
 
 GitHub secrets that remain besides the two age keys: `GITHUB_TOKEN`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (written by
 `infra/cloud/bootstrap`, read by `infra.yml` to open the state backend), and `DATABASE_URL` for `ci.yml` (pull requests never

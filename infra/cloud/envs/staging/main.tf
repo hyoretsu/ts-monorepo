@@ -36,13 +36,13 @@ variable "webhook_secret" {
 provider "aws" {
   region = var.region
   default_tags {
-    tags = { project = "ts-monorepo", environment = "stable", managed-by = "opentofu" }
+    tags = { project = "ts-monorepo", environment = "staging", managed-by = "opentofu" }
   }
 }
 
 module "webhook_edge" {
   source        = "../../modules/webhook-edge"
-  name_prefix   = "ts-monorepo-stable"
+  name_prefix   = "ts-monorepo-beta" # legacy physical name: changing it replaces the live resources and the function URL
   lambda_bundle = var.lambda_bundle
   secret_env    = { WEBHOOK_SECRET = var.webhook_secret }
 }
