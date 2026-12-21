@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ts-monorepo-worker
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ts-monorepo-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ts-monorepo-worker
+    spec:
+      containers:
+        - name: worker
+          image: ghcr.io/hyoretsu/ts-monorepo_worker
+          # beta is a moving tag: IfNotPresent would keep the node's stale copy.
+          imagePullPolicy: Always
+          envFrom:
+            - secretRef:
+                name: ts-monorepo-env
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 512Mi }

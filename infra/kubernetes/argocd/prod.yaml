@@ -1,0 +1,19 @@
+# Manual sync on purpose: production only changes when someone syncs. The manifests come from the
+# latest release tag (semver range, prereleases excluded), so a release needs no extra commit:
+# stable.yml tags vX.Y.Z and retags the images as `stable`; sync here to roll them out.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ts-monorepo-prod
+  namespace: argocd
+spec:
+  project: ts-monorepo
+  source:
+    repoURL: https://github.com/hyoretsu/ts-monorepo
+    targetRevision: "*"
+    path: infra/kubernetes/overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ts-monorepo-prod
+  syncPolicy:
+    syncOptions: [CreateNamespace=true]

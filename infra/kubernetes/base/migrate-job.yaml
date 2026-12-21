@@ -1,0 +1,24 @@
+# Argo CD PreSync hook: runs before any other resource is applied, so the new backend and
+# worker only roll out after migrations succeed (same guarantee as compose `migrate`).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ts-monorepo-migrate
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: ghcr.io/hyoretsu/ts-monorepo_backend
+          imagePullPolicy: Always
+          workingDir: /app/packages/sql
+          command: ["bun", "run", "migrate:deploy"]
+          envFrom:
+            - secretRef:
+                name: ts-monorepo-env

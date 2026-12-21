@@ -1,0 +1,22 @@
+# Served by k3s's bundled Traefik behind a Cloudflare Tunnel (see docs/development/cd.md); TLS terminates at Cloudflare. Hosts are set per overlay.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ts-monorepo
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: web.invalid
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: ts-monorepo-frontend, port: { name: http } }
+    - host: api.invalid
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: ts-monorepo-backend, port: { name: http } }

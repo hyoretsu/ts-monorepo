@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ts-monorepo-staging
+  namespace: argocd
+spec:
+  project: ts-monorepo
+  source:
+    repoURL: https://github.com/hyoretsu/ts-monorepo
+    targetRevision: main
+    path: infra/kubernetes/overlays/staging
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ts-monorepo-staging
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

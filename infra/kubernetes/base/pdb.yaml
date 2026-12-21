@@ -1,0 +1,20 @@
+# Node drains and upgrades may evict at most one replica at a time (a no-op with a single replica).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ts-monorepo-backend
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ts-monorepo-backend
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ts-monorepo-frontend
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ts-monorepo-frontend

@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: ts-monorepo
+  namespace: argocd
+spec:
+  description: this project
+  sourceRepos:
+    - https://github.com/hyoretsu/ts-monorepo
+    - https://isindir.github.io/sops-secrets-operator/
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: ts-monorepo-staging }
+    - { server: https://kubernetes.default.svc, namespace: ts-monorepo-prod }
+    - { server: https://kubernetes.default.svc, namespace: sops-operator }
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }
+    - { group: apiextensions.k8s.io, kind: CustomResourceDefinition }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRole }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
