@@ -40,6 +40,12 @@ creation_rules:
       age: >-
           age1<personal public key>,
           age1<prod public key>
+    - path_regex: ^(backend|frontend)/dev\.enc\.env$
+      age: age1<personal public key>
+    - path_regex: ^(backend|frontend|packages/sql)/local\.enc\.env$
+      age: age1<personal public key>
+    - path_regex: ^infra/cloud/bootstrap\.enc\.env$
+      age: age1<personal public key>
 ```
 
 For Kubernetes `Secret`/`SopsSecret` manifests add `encrypted_suffix: Templates` (or `encrypted_regex`) so names and
@@ -57,29 +63,53 @@ sops exec-env path/to/file.enc.env 'command'                # run a command with
 Adding a recipient: edit `.sops.yaml`, then run `sops updatekeys <file>` on every file of the rule. Rotating a value
 that a removed recipient could read means changing the value itself, not only the recipients.
 
-## Local development
+## Local development and bootstrap
 
-`bun run dev` in `backend` and `frontend` runs through [`sops-run`](https://www.npmjs.com/package/sops-run) (root dev
-dependency): it decrypts the package's `dev.enc.env` in memory and starts the command with those variables, so no plaintext
-`.env` is needed for shared secrets. Each variable resolves on its own, first match wins:
+`bun run dev` in `backend` and `frontend` goes through [`sops-run`](https://www.npmjs.com/package/sops-run) (root dev dependency),
+which decrypts `dev.enc.env` in memory and starts the command with those variables: no plaintext `.env` on disk. Each variable
+resolves on its own, first match wins (change it with `--order`, see `sops-run --help`):
 
 1. `dev.enc.env` (empty values are ignored);
 2. the machine environment;
-3. the local `.env`.
+3. the local `.env`, which Bun and Vite load themselves for variables the process does not define.
 
-Change the priority with `--order`, add more files (dotenv, yaml, json, ini) or other `.env` files with `-d`; see
-`sops-run --help`. A missing file, a missing `sops` or a failed decryption (no key) only skips that file, with a one-line
-warning, so contributors and CI without the key keep working with their own environment or `.env`. The template ships no
-`dev.enc.env`: create one per package with `sops backend/dev.enc.env` once the project has its `.sops.yaml`, and keep only
-per-person variables (database URLs, ports, local flags) in `.env` / `.env.example`.
+A missing file, a missing `sops` or a failed decryption (no key) only skips step 1, with a one-line warning, so contributors and
+CI without the key keep working with their own environment or `.env`.
+The template ships no `dev.enc.env`: create one per package with `sops backend/dev.enc.env` once the project has its `.sops.yaml`, and keep only
+per-person variables (database URLs, ports, local flags) in `.env` / `.env.example` or in `local.enc.env`.
 
-Other commands that need the variables run the same way: `sops-run dev.enc.env -- bun run <script>`.
+The per-person variables (database, Redis and RabbitMQ URLs, ports, local flags) that used to live in `.env` can be encrypted too, in
+an untracked `local.enc.env` beside each `dev.enc.env` (`backend`, `frontend`, `packages/sql`; gitignored, same personal key), so no
+plaintext env file has to exist. `sops-run` (1.1.0+) loads `local.enc.env` from the working directory automatically when present
+(silently skipped otherwise, like `.env`) and layers it over the explicit files, so it wins over `dev.enc.env`; the `dev` scripts
+only name `dev.enc.env` (`-l/--local <path>` adds other per-person files, `--no-local` disables it).
 
-Each package may also have an untracked, gitignored `local.enc.env` beside `dev.enc.env` (encrypted with the same personal
-age key) holding per-person variables. `sops-run` loads it automatically when present and silently skips it otherwise; it
-is layered over the explicit files, so it wins over `dev.enc.env`. Use `-l/--local <path>` (repeatable) for other local
-files and `--no-local` to skip them. `sops-run` spawns its command without a shell, so keep `&&` chains outside it or wrap
+Migrate an existing `.env` once, then delete it. Pipe it through `scripts/dotenv-unquote.ts`: Bun and Vite strip the quotes of
+`KEY="value"` when they load a `.env`, but SOPS keeps a dotenv value verbatim, so encrypting the file as is would hand the
+application `"value"` with the quotes included (a quoted `DATABASE_URL` then fails with `getaddrinfo ENOTFOUND`). The output is
+ciphertext, so it may be written inside the repository:
+
+```sh
+for pkg in backend frontend packages/sql; do
+  bun scripts/dotenv-unquote.ts "$pkg/.env" |
+    sops encrypt --filename-override "$pkg/local.enc.env" --input-type dotenv --output-type dotenv /dev/stdin > "$pkg/local.enc.env"
+done
+shred -u backend/.env frontend/.env packages/sql/.env
+sops backend/local.enc.env   # edit later; keep each .env.example in sync with the variable names
+```
+
+Shared values (`dev.enc.env`) migrate the same way with `--filename-override <pkg>/dev.enc.env`.
+
+Other commands that need the variables run the same way: `sops-run dev.enc.env -- bun run <script>`. `sops-run` also takes
+several files (dotenv, yaml, json, ini) and a custom `--order`. It spawns its command without a shell, so keep `&&` chains outside it or wrap
 them with `sh -c "..."`.
+
+`infra/cloud/bootstrap.enc.env` holds `CLOUDFLARE_API_TOKEN`, `GITHUB_TOKEN` and `TF_SECRET`; the bootstrap `tofu` run
+(`bun run infra:bootstrap`, see [the continuous delivery guide](cd.md#bootstrap-opentofu)) goes through the same
+`scripts/with-secrets.ts`, a thin wrapper over `sops-run` (same resolution, so each variable also falls back to the machine
+environment and a local `.env`). It adds one thing: `TF_SECRET`, the OpenTofu state passphrase, is expanded into the `TF_ENCRYPTION`
+key provider. `TF_SECRET` may also come from the machine environment (see `cd.md` for the trade-off of keeping it in SOPS). The AWS
+credentials come from the CLI (see `cd.md`).
 
 ## GitHub Actions
 

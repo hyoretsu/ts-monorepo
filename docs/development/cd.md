@@ -265,6 +265,94 @@ package identifiers; Play preflight rejects conflicting variants. A single iOS p
 profile can sign only matching identifiers; use default simulator mode for multiple
 variants or split signing credentials into variant-specific environments first.
 
+## Bootstrap (OpenTofu)
+
+`infra/cloud/bootstrap` is an OpenTofu module that prepares the accounts a repository's infrastructure workflow needs: the Cloudflare R2
+state bucket, the GitHub OIDC provider in AWS, an R2 token for CI, the `<name_prefix>-infra` AWS role the workflow assumes, and the
+GitHub environments and variables that point at them. It runs from a person's machine, with local state, never from a workflow, because
+it creates the role that a workflow would assume. The template ships the module only: the infra workflow, the cloud modules and the
+`envs` that would use that role and those environments are added by each repository.
+
+1. **Prerequisites, by hand, once:**
+    - An account-level Cloudflare token (`CLOUDFLARE_API_TOKEN`) with Account → Workers R2 Storage: Edit and Account → Account API Tokens: Edit (the bootstrap creates an R2-only token for CI, so CI never gets this one), and the account id.
+    - A GitHub token that administers the repository (environments, variables, secrets) (`GITHUB_TOKEN`) and your numeric user id.
+      Both tokens go in `infra/cloud/bootstrap.enc.env` (`sops infra/cloud/bootstrap.enc.env`, dotenv format; recipients: your
+      personal age key only, see `.sops.yaml` in [the secrets guide](secrets.md)). The state passphrase (`TF_SECRET`) may live there too; see the trade-off below.
+    - AWS credentials able to create IAM roles and OIDC providers (`AdministratorAccess` or `IAMFullAccess`), as a CLI profile
+      named `tofu`. Check with `aws sts get-caller-identity --profile tofu`: the `Account` must be the intended account.
+      The CLI assumes the role from `role_arn` plus `source_profile`, but the OpenTofu AWS provider (Go SDK) does not read
+      `login_session` (`aws login`) profiles nor prompt for MFA, and fails with "No valid credential sources found". So hand it the
+      credentials the CLI resolved. Example `~/.aws/config` (target account reached by a role from a personal account):
+
+        ```ini
+        [profile personal]
+        sso_session = personal
+        sso_account_id = <PERSONAL_ACCOUNT_ID>
+        sso_role_name = AdministratorAccess
+        region = us-east-2
+
+        [sso-session personal]
+        sso_start_url = https://<your-portal>.awsapps.com/start
+        sso_region = us-east-2
+        sso_registration_scopes = sso:account:access
+
+        [profile tofu]
+        role_arn = arn:aws:iam::<TARGET_ACCOUNT_ID>:role/<role>
+        source_profile = personal
+        region = us-east-2
+        role_session_name = tofu
+        # mfa_serial = arn:aws:iam::<PERSONAL_ACCOUNT_ID>:mfa/<device>   # only if the role requires MFA
+        ```
+
+        Log in to the source profile (`aws sso login --profile personal`) whenever the session expires. If the source is an IAM
+        user with access keys instead of SSO, replace the `personal` blocks with `[profile personal]` holding
+        `aws_access_key_id`/`aws_secret_access_key` in `~/.aws/credentials`.
+
+2. **Run it** (a person, locally, local state):
+
+    ```sh
+    # TF_SECRET (the state passphrase; scripts/with-secrets.ts expands it into TF_ENCRYPTION) lives in infra/cloud/bootstrap.enc.env,
+    # or `export TF_SECRET='<long random passphrase>'` in your shell instead.
+    # TF_VAR_cloudflare_account_id and TF_VAR_stable_reviewer_ids live in infra/cloud/bootstrap.enc.env (add other variables there as TF_VAR_<name>)
+    # CLOUDFLARE_API_TOKEN and GITHUB_TOKEN: each one comes from infra/cloud/bootstrap.enc.env, else from your shell, else from a local .env
+    # AWS credentials come from the `tofu` profile and ask for the MFA code.
+
+    bun run infra:bootstrap init
+
+    # First repository of the AWS and Cloudflare accounts: creates the OIDC provider and the R2 state bucket.
+    bun run infra:bootstrap apply
+
+    # Any other repository, or this one after losing its state: the two account-wide objects already exist, so import them.
+    bun run infra:bootstrap adopt
+    ```
+
+    `scripts/bootstrap.ts` runs `tofu` inside `infra/cloud/bootstrap` through `scripts/with-secrets.ts`; `plan`, `import`, `output`
+    and any other `tofu` subcommand pass through (`bun run infra:bootstrap plan`). Confirm the account with
+    `aws sts get-caller-identity` (`assumed-role/<role>`) before applying.
+
+    The module has two parts. The account-wide part is the R2 bucket (`tofu` by default, `-var state_bucket=...` to change; every
+    repository keeps its own `key` inside it) and the GitHub OIDC provider (AWS allows one per account): `adopt_account=false`
+    (default) creates them, `adopt_account=true` imports them through `import` blocks (rerunning with the flag after the import is a
+    no-op). Both have `prevent_destroy` and ignore attribute drift, since every repository's state points at them. The
+    per-repository part creates a bucket-wide R2 API token (its S3 credentials are written to the GitHub secrets `R2_ACCESS_KEY_ID`
+    and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env` so you can recover them), the `<name_prefix>-infra` role
+    (limited to `<name_prefix>-*` SQS, Lambda, IAM, logs and alarms; adjust its policy to what the repository's infra workflow manages), the
+    environments `infra-plan`, `infra-beta`, `infra-stable` (reviewers on stable) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`,
+    `R2_ENDPOINT`, `TOFU_STATE_BUCKET`. The `github_repository` and `name_prefix` variables default to this repository; set them
+    (or copy the module) for another one.
+
+    The bootstrap state is encrypted by OpenTofu itself (`encryption` block, AES-GCM with a key derived from the passphrase in
+    `TF_SECRET`, expanded into `TF_ENCRYPTION`; `enforced = true` rejects a plaintext state). Commit
+    `infra/cloud/bootstrap/terraform.tfstate` after each apply; backups (`*.backup`) stay ignored. The state holds the R2
+    credentials, so the passphrase is the only thing protecting them: keep a copy in a password manager and use the same one on every run. Keeping it in `bootstrap.enc.env` is
+    allowed (it is read like the tokens), but then the state is only as safe as your age key, since the state and the passphrase
+    both sit in the repository: prefer your shell or `.env` when the age key is shared or less protected than the password manager. Losing it loses the state (rerun with
+    `adopt_account=true`; the per-repository resources then fail on what already exists, so import those too); a wrong one makes
+    `tofu` fail without touching the file. There is no lock and encrypted files cannot be merged: apply from one machine at a time.
+    Git history keeps every committed version, so rotate the R2 token if the passphrase ever leaks.
+
+    Rerunning the module only syncs it with the code, **as long as its committed state is kept**.
+
 ## Local verification
 
 Validate workflows with `actionlint .github/workflows/*.yml`.
