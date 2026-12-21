@@ -64,7 +64,7 @@ a missing response does not prove that the backend rolled back the operation.
 PostgreSQL, Redis, RabbitMQ and the mail server come from outside and are configured through each package's `local.enc.env` (or `.env`): `DATABASE_URL`, `REDIS_URL`, `RABBITMQ_URL`, `MAIL_*`.
 Compose derives container names from the project, so several checkouts can run side by side. The stack joins the external
 `proxy` network (`docker network create proxy`) with Caddy labels for
-`template.hyoretsu.com` (frontend, port 5173) and `template-api.hyoretsu.com` (API, port 3333); rename per project.
+`template.hyoretsu.com` (frontend, port 5173) and `template-api.hyoretsu.com` (API, port 3333); rename per project. Each site uses `caddy.import: "proxy {{upstreams PORT}}"`, the host `(proxy)` snippet (compression, rate limit, security headers, `vite_guard`, `X-Real-IP`), never a bare `caddy.reverse_proxy`; when a service also needs another import use `caddy.import_0`/`caddy.import_1`.
 Each service probes only what it uses through `scripts/dev-healthcheck.sh` (see [the guide](development/dev-stack.md#health)):
 `backend/scripts/dev-healthcheck.ts` takes the checks to run (`api`, `postgres`, `rabbitmq`, `redis`; none runs all), the
 `frontend` probes Vite over HTTP and `prepare` reports a readiness marker. After three consecutive failures past the

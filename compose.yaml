@@ -144,7 +144,7 @@ services:
     labels:
       caddy: template-api.hyoretsu.com
       caddy.log: ""
-      caddy.reverse_proxy: "{{upstreams 3333}}"
+      caddy.import: "proxy {{upstreams 3333}}"
 
   worker:
     <<: *backend
@@ -192,7 +192,7 @@ services:
     labels:
       caddy: template.hyoretsu.com
       caddy.log: ""
-      caddy.reverse_proxy: "{{upstreams 5173}}"
+      caddy.import: "proxy {{upstreams 5173}}"
 
 networks:
   proxy:
