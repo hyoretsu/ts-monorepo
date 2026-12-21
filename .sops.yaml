@@ -1,0 +1,29 @@
+# Recipients are age public keys; private keys never enter the repository (docs/development/secrets.md).
+# The template ships only the maintainer's personal key, so every file can be edited locally. Each project adds its
+# own recipients per environment: list them in the `age` field of the rule (comma separated, after the personal key),
+# then run `sops updatekeys <file>` on every file the rule matches.
+#   staging: cluster operator and the beta workflows (secret SOPS_AGE_KEY_BETA)
+#   prod:    cluster operator, the compose deploy and the stable workflows (secret SOPS_AGE_KEY_STABLE)
+creation_rules:
+  # Local development and the bootstrap run on the maintainer's machine only: no cluster or workflow reads them.
+  - path_regex: ^(backend|frontend)/dev\.enc\.env$
+    age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
+  # Untracked per-person variables (they replace `.env`), encrypted with the same personal key.
+  - path_regex: ^(backend|frontend|packages/sql)/local\.enc\.env$
+    age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
+  - path_regex: ^infra/cloud/bootstrap\.enc\.env$
+    age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
+  # Add the staging recipient: `age: >-` with the personal key and the staging key on separate lines.
+  - path_regex: ^infra/kubernetes/overlays/staging/secret\.enc\.yaml$
+    encrypted_suffix: Templates
+    age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
+  # Add the prod recipient the same way.
+  - path_regex: ^infra/kubernetes/overlays/prod/secret\.enc\.yaml$
+    encrypted_suffix: Templates
+    age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
+  - path_regex: ^infra/compose/production\.enc\.env$
+    age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
+  - path_regex: ^\.github/secrets/beta\.enc\.yaml$
+    age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
+  - path_regex: ^\.github/secrets/stable\.enc\.yaml$
+    age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
