@@ -31,7 +31,7 @@ The shipped key names:
   `APP_URL`, `BETTER_AUTH_URL`, `CORS_WHITELIST`, `DATABASE_URL`, `RABBITMQ_URL`, `REDIS_URL`; compose also `NODE_ENV`).
 - `frontend/dev.enc.env`: `ANDROID_SHA256_FINGERPRINTS`, `APP_IDENTIFIER`, `APPLE_TEAM_ID`, `VITE_CDN_URL`.
 - `.github/secrets/<environment>.enc.yaml`: `ANDROID_*` and `IOS_*` signing material, `PLAY_SERVICE_ACCOUNT_JSON`,
-  `TAURI_SIGNING_PRIVATE_KEY[_PASSWORD]`, `DATABASE_URL`, `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `GRAFANA_URL`/`GRAFANA_TOKEN`
+  `TAURI_SIGNING_PRIVATE_KEY[_PASSWORD]`, `DATABASE_URL`, `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `GRAFANA_TOKEN`
   and `WEBHOOK_SECRET` (read by `infra.yml` as `TF_VAR_webhook_secret`).
 - `infra/cloud/bootstrap.enc.env`: `CLOUDFLARE_API_TOKEN`, `GITHUB_TOKEN`, `TF_SECRET`, `TF_VAR_cloudflare_account_id`,
   `TF_VAR_prod_reviewer_ids`.
