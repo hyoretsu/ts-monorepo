@@ -31,7 +31,7 @@ The shipped key names:
   `APP_URL`, `BETTER_AUTH_URL`, `CORS_WHITELIST`, `DATABASE_URL`, `RABBITMQ_URL`, `REDIS_URL`; compose also `NODE_ENV`).
 - `frontend/dev.enc.env`: `ANDROID_SHA256_FINGERPRINTS`, `APP_IDENTIFIER`, `APPLE_TEAM_ID`, `VITE_CDN_URL`.
 - `.github/secrets/<environment>.enc.yaml`: `ANDROID_*` and `IOS_*` signing material, `PLAY_SERVICE_ACCOUNT_JSON`,
-  `TAURI_SIGNING_PRIVATE_KEY[_PASSWORD]`, `DATABASE_URL`, `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `GRAFANA_TOKEN`
+  `TAURI_SIGNING_PRIVATE_KEY[_PASSWORD]`, `DATABASE_URL`, `GRAFANA_TOKEN`
   and `WEBHOOK_SECRET` (read by `infra.yml` as `TF_VAR_webhook_secret`).
 - `infra/cloud/bootstrap.enc.env`: `CLOUDFLARE_API_TOKEN`, `GITHUB_TOKEN`, `TF_SECRET`, `TF_VAR_cloudflare_account_id`,
   `TF_VAR_prod_reviewer_ids`.
@@ -238,8 +238,8 @@ steps:
 - Secrets are read from the commit the workflow runs on: change a value with a normal commit of the encrypted file.
 - Not migrated, because they are needed before any decryption or issued by GitHub: `GITHUB_TOKEN`, the OIDC role, the R2
   credentials written by `infra/cloud/bootstrap` and the repository variables it writes (`INFRA_ROLE_ARN`, `AWS_REGION`,
-  `R2_ENDPOINT`, `TOFU_STATE_BUCKET`).
-- Non-secret per-environment settings (`VITE_API_URL`, `S3_BUCKET`, `GRAFANA_URL`, ...) live in the committed
+  `R2_ENDPOINT`, `TOFU_STATE_BUCKET`, `S3_BUCKET`, `S3_ENDPOINT`, `VITE_CDN_URL`) and the S3 credentials of the public files bucket.
+- Non-secret per-environment settings (`VITE_API_URL`, `S3_PREFIX`, `GRAFANA_URL`, ...) live in the committed
   `.github/vars/<environment>.env`, which the same action loads before decrypting (the table is in [the CD guide](cd.md#per-environment-variables)).
 - A workflow that needs a value adds the action after checkout and reads `env.X`.
 
@@ -253,5 +253,6 @@ Which workflow loads which environment:
 | `stable.yml`, `ci.yml`                                                | none directly (`stable.yml` reaches `apps.yml` with `secrets: inherit`)                       |
 
 GitHub secrets that remain besides the two age keys: `GITHUB_TOKEN`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (written by
-`infra/cloud/bootstrap`, read by `infra.yml` to open the state backend), and `DATABASE_URL` for `ci.yml` (pull requests never
+`infra/cloud/bootstrap`, read by `infra.yml` to open the state backend), `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (also written by the
+bootstrap: the public files bucket's token, read by `apps.yml`), and `DATABASE_URL` for `ci.yml` (pull requests never
 run the SOPS action).

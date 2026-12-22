@@ -114,7 +114,7 @@ summary), not by tag.
 
 ## App builds and releases
 
-Set `VITE_API_URL` and `VITE_APP_URL` to HTTPS production URLs in `.github/vars/<environment>.env` (see below). Optionally set `VITE_CDN_URL` to the media CDN base URL (enables `cdnSrcSet` image variants). They reach both native/web builds and Turbo's frontend build cache key.
+Set `VITE_API_URL` and `VITE_APP_URL` to HTTPS production URLs in `.github/vars/<environment>.env` (see below). `VITE_CDN_URL` (the media CDN base URL, which enables `cdnSrcSet` image variants) is a repository variable written by the bootstrap ([Public files](#public-files-bucket-and-cdn)). They reach both native/web builds and Turbo's frontend build cache key.
 Set `DATABASE_URL` for the existing SQL/codegen build pipeline: the GitHub Actions secret `DATABASE_URL` for `ci.yml` (pull requests run no SOPS step), the same key in `.github/secrets/staging.enc.yaml` for the `nightly.yml` image builds. Dependency install
 uses the root `packageManager` Bun version and `--frozen-lockfile --ignore-scripts`;
 the explicit build generates contracts. Docker stages use that same Bun version.
@@ -130,17 +130,20 @@ every non-empty `KEY=value` (comments and blank lines allowed, an empty value me
 `.github/secrets/<environment>.enc.yaml`, so a SOPS secret wins on a clash. Jobs read the values from the environment after the
 `sops-env` step; the file is never printed beyond the key names.
 
-| Key                                            | Used by                                                                          |
-| ---------------------------------------------- | -------------------------------------------------------------------------------- |
-| `VITE_API_URL`, `VITE_APP_URL`, `VITE_CDN_URL` | web image build args and native builds (`validate-build-urls.py` requires HTTPS) |
-| `TAURI_UPDATER_PUBKEY`                         | desktop in-app updates                                                           |
-| `S3_BUCKET`, `S3_ENDPOINT`, `S3_PREFIX`        | updater mirror (`publish-updater-cdn.py`)                                        |
-| `APPLE_DEVELOPMENT_TEAM`                       | iOS signing (with the `IOS_*` secrets)                                           |
-| `GRAFANA_URL`, `GRAFANA_FOLDER_UID`            | `grafana-dashboards.yml` (staging file)                                          |
-| `NIGHTLY_APP_PLATFORMS` (staging only)         | nightly platforms; unset builds `windows,linux,android`                          |
+| Key                                    | Used by                                                                          |
+| -------------------------------------- | -------------------------------------------------------------------------------- |
+| `VITE_API_URL`, `VITE_APP_URL`         | web image build args and native builds (`validate-build-urls.py` requires HTTPS) |
+| `TAURI_UPDATER_PUBKEY`                 | desktop in-app updates                                                           |
+| `S3_PREFIX`                            | updater mirror (`publish-updater-cdn.py`), optional folder                       |
+| `APPLE_DEVELOPMENT_TEAM`               | iOS signing (with the `IOS_*` secrets)                                           |
+| `GRAFANA_URL`, `GRAFANA_FOLDER_UID`    | `grafana-dashboards.yml` (staging file)                                          |
+| `NIGHTLY_APP_PLATFORMS` (staging only) | nightly platforms; unset builds `windows,linux,android`                          |
 
-Repository variables remain only for what the bootstrap writes (`INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT`,
-`TOFU_STATE_BUCKET`) plus `VARIANTS`, which `ci.yml` also reads outside any environment.
+The remaining repository variables are written by `infra/cloud/bootstrap`: `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT` and
+`TOFU_STATE_BUCKET` (needed before any file can be read), plus the public files bucket's `S3_BUCKET`, `S3_ENDPOINT` and
+`VITE_CDN_URL` (read by `apps.yml` as `vars.*`, never from the files above); `VARIANTS` is the only one set by hand, because
+`ci.yml` also reads it outside any environment. The `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` secrets are bootstrap-written
+GitHub secrets as well, not part of `.github/secrets/*.enc.yaml`.
 
 - **Nightly apps** build on a main push whose CI passed and affected the frontend. By default only
   Windows, Linux and Android build, because macOS and iOS runners cost ten times a Linux one; set
@@ -206,12 +209,14 @@ and above the previous release). Only the repository's latest stable release is 
 installs, so nightlies never update them.
 
 **Private repositories:** installed apps cannot read GitHub releases, so the release job can mirror
-payloads and manifests into the public media bucket. Set `S3_ACCESS_KEY_ID` and
-`S3_SECRET_ACCESS_KEY` in `.github/secrets/<environment>.enc.yaml` and `VITE_CDN_URL`, `S3_BUCKET`, `S3_ENDPOINT` and optionally
-`S3_PREFIX` in `.github/vars/<environment>.env` (the same bucket the backend uses; the CDN serves the prefix root).
+payloads and manifests into the public files bucket. The bootstrap creates that bucket and writes everything the mirror
+needs: the secrets `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (a token limited to that bucket) and the repository
+variables `S3_BUCKET`, `S3_ENDPOINT` and `VITE_CDN_URL` (`https://cdn.<base_domain>`; see [Public files](#public-files-bucket-and-cdn)).
+Only the optional `S3_PREFIX` stays in `.github/vars/<environment>.env` (the same bucket the backend uses; the CDN serves the prefix root).
+`apps.yml` reads the credentials from `secrets.*` and the rest from `vars.*`.
 `publish-updater-cdn.py` uploads `updates/<variant>[/nightly]/<version>/<payload>` and then the channel's
-`latest.json` (skipping with a notice when unconfigured). Nightly payloads pile up with every main build:
-add a lifecycle rule expiring `updates/*/nightly/` objects after a few weeks.
+`latest.json` (skipping with a notice when unconfigured). Nightly payloads pile up with every main build: a lifecycle
+rule of the bucket expires them after 30 days.
 When `VITE_CDN_URL` is set, `build-native.py` lists the CDN manifest first and the GitHub one second;
 the updater tries endpoints in order, so public repositories keep working without any bucket. The
 signature protects integrity, so a public bucket is safe.
@@ -323,7 +328,11 @@ it creates the role that a workflow would assume. The role and environments are 
 
 1. **Prerequisites, by hand, once:**
     - `gh` (GitHub CLI, logged in), `age-keygen` and `sops` installed: the bootstrap creates the per-project SOPS keys (`SOPS_AGE_KEY_STAGING` and `SOPS_AGE_KEY_PRODUCTION`, which `infra.yml`, `nightly.yml` and `apps.yml` need to decrypt `.github/secrets/<environment>.enc.yaml`, see [the secrets guide](secrets.md#github-actions)) itself, see step 2.
-    - An account-level Cloudflare token (`CLOUDFLARE_API_TOKEN`) with Account → Workers R2 Storage: Edit and Account → Account API Tokens: Edit (the bootstrap creates an R2-only token for CI, so CI never gets this one), and the account id.
+    - An account-level Cloudflare token (`CLOUDFLARE_API_TOKEN`) with Account → Workers R2 Storage: Edit, Account → Workers Scripts: Edit,
+      Account → Account API Tokens: Edit, Zone → Zone: Read, Zone → DNS: Edit and Zone → Workers Routes: Edit on the project's zone (the
+      bootstrap creates scoped tokens for CI and for the files bucket, so CI never gets this one, and a token can only grant what the
+      creating token holds; the R2 custom domain creates the `cdn.` DNS record). Also needed: the account id and the zone's domain
+      (`TF_VAR_base_domain`, or `-var base_domain=...`; the module has no default for it).
     - A GitHub token that administers the repository (`GITHUB_TOKEN`: environments, variables, secrets and, for the branch ruleset,
       Administration) and your numeric user id. Rulesets on a private repository need a GitHub plan that supports them; without one,
       pass `-var protect_default_branch=false`.
@@ -398,11 +407,12 @@ it creates the role that a workflow would assume. The role and environments are 
     repository keeps its own `key` inside it) and the GitHub OIDC provider (AWS allows one per account): `adopt_account=false`
     (default) creates them, `adopt_account=true` imports them through `import` blocks (rerunning with the flag after the import is a
     no-op). Both have `prevent_destroy` and ignore attribute drift, since every repository's state points at them. The
-    per-repository part creates a bucket-wide R2 API token (its S3 credentials are written to the GitHub secrets `R2_ACCESS_KEY_ID`
+    per-repository part creates the project's public files bucket (see below) and a bucket-wide R2 API token (its S3 credentials are written to the GitHub secrets `R2_ACCESS_KEY_ID`
     and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env` so you can recover them; `bun run infra:outputs` reads them from there), the `<name_prefix>-infra` role
-    (limited to `<name_prefix>-*` SQS, Lambda, IAM, logs and alarms; adjust its policy to what the repository's infra workflow manages), the
-    environments `infra-plan`, `infra-staging`, `infra-prod` (reviewers on prod) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`,
-    `R2_ENDPOINT`, `TOFU_STATE_BUCKET`. The `github_repository` and `name_prefix` variables default to this repository; set them
+    (limited to `<name_prefix>-*` SQS, Lambda, IAM roles, policies and worker users, logs and alarms; adjust its policy to what the repository's infra workflow manages), the
+    environments `infra-plan`, `infra-staging`, `infra-prod` (reviewers on prod), a second scoped Cloudflare token for CI (secret
+    `CLOUDFLARE_API_TOKEN`, see [Webhook edge and its stable domain](#webhook-edge-and-its-stable-domain)) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`,
+    `R2_ENDPOINT`, `TOFU_STATE_BUCKET`, `S3_BUCKET`, `S3_ENDPOINT`, `VITE_CDN_URL`, `CLOUDFLARE_ACCOUNT_ID`, `BASE_DOMAIN`. The `github_repository` and `name_prefix` variables default to this repository; set them
     (or copy the module) for another one.
 
     The bootstrap state is encrypted by OpenTofu itself (`encryption` block, AES-GCM with a key derived from the passphrase in
@@ -416,6 +426,19 @@ it creates the role that a workflow would assume. The role and environments are 
     Git history keeps every committed version, so rotate the R2 token if the passphrase ever leaks.
 
     Rerunning the module only syncs it with the code, **as long as its committed state is kept**.
+
+### Public files bucket and CDN
+
+The bootstrap creates the project's public files bucket, an R2 bucket named after the project (`name_prefix`, `prevent_destroy`),
+served by the R2 custom domain `cdn.<base_domain>` (the zone is looked up by name and Cloudflare creates the DNS record). It holds
+the backend's public uploads (`S3_PREFIX` is an optional folder) and the Tauri updater payloads under `updates/<variant>/[nightly/]...`.
+R2 lifecycle conditions only match key prefixes, so the nightly retention is one rule per variant (`updates/<variant>/nightly/`, 30 days;
+variables `updater_variants` default `["default"]`, `nightly_retention_days` and `s3_prefix`): a variant missing from
+`updater_variants` is not cleaned up. A scoped token with object read/write on that bucket alone is created; its S3 credentials
+(access key id = token id, secret = sha256 of the token value, like the state token) become the GitHub secrets `S3_ACCESS_KEY_ID`
+and `S3_SECRET_ACCESS_KEY`, and the variables `S3_BUCKET`, `S3_ENDPOINT` and `VITE_CDN_URL` are written next to them. The same values
+are saved to the gitignored `tmp/infra/files.env` (mode 600, with `S3_PUBLIC_URL=https://cdn.<base_domain>`): paste them into the
+backend's secret files (`infra/kubernetes/overlays/*/secret.enc.yaml`, `infra/compose/production.enc.env`) through `sops`.
 
 ## Infrastructure (OpenTofu)
 
