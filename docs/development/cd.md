@@ -441,7 +441,7 @@ The envs require the variable `webhook_secret`, which the workflow sets as `TF_V
 private. `lambda_bundle` defaults to `backend/out/lambda/webhooks/index.mjs`, which `bun run export` in `backend/` produces
 (do not commit `out/`). If the backend's Lambda entrypoint moves, change that default and `infra/cloud/modules/webhook-edge`.
 
-State lives in a Cloudflare R2 bucket through the `s3` backend (`use_lockfile`; R2 implements the conditional writes it
+State lives in a Cloudflare R2 bucket through the `s3` backend, one key per environment (`ts-monorepo/staging/webhook-edge.tfstate`, `ts-monorepo/prod/webhook-edge.tfstate`; a project that applied the former literal `%s` key must move that state to the new key before the next apply) (`use_lockfile`; R2 implements the conditional writes it
 needs, but the lock was never exercised against R2: test two concurrent applies before relying on it). R2 has no bucket
 versioning, so a corrupted state cannot be rolled back: copy it elsewhere periodically.
 
