@@ -104,7 +104,7 @@ resource "aws_lambda_permission" "url" {
   function_url_auth_type = "NONE"
 }
 
-# Policy for whatever runs the worker: attach it to the worker's identity.
+# Policy of the worker's identity (attached to its IAM user below).
 data "aws_iam_policy_document" "consume" {
   statement {
     actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"]
@@ -115,6 +115,20 @@ data "aws_iam_policy_document" "consume" {
 resource "aws_iam_policy" "consume" {
   name   = "${local.name}-consume"
   policy = data.aws_iam_policy_document.consume.json
+}
+
+# The worker runs outside AWS, so it gets an IAM user with only the consume policy and a long-lived access key.
+resource "aws_iam_user" "worker" {
+  name = "${var.name_prefix}-worker"
+}
+
+resource "aws_iam_user_policy_attachment" "worker_consume" {
+  user       = aws_iam_user.worker.name
+  policy_arn = aws_iam_policy.consume.arn
+}
+
+resource "aws_iam_access_key" "worker" {
+  user = aws_iam_user.worker.name
 }
 
 resource "aws_cloudwatch_metric_alarm" "oldest_message" {

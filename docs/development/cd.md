@@ -443,8 +443,9 @@ backend's secret files (`infra/kubernetes/overlays/*/secret.enc.yaml`, `infra/co
 ## Infrastructure (OpenTofu)
 
 `infra/cloud/` holds the cloud resources as OpenTofu: `bootstrap` (above), `modules/webhook-edge` (the Lambda receiver, its
-SQS queue and DLQ, the consume policy and alarms; see [the webhook edge guide](webhook-edge.md)) and `envs/staging`, `envs/prod`
-(one state each, using the module). Kubernetes manifests and the Argo CD `Application`s stay in `infra/kubernetes/`.
+SQS queue and DLQ, the consume policy, the worker's IAM user and alarms; see [the webhook edge guide](webhook-edge.md)),
+`modules/webhook-domain` (the Cloudflare Worker and custom domain in front of the Lambda) and `envs/staging`, `envs/prod`
+(one state each, using the modules). Kubernetes manifests and the Argo CD `Application`s stay in `infra/kubernetes/`.
 
 The infra workflow, `.github/workflows/infra.yml`, has a `staging` job and a `prod` job:
 
@@ -455,7 +456,8 @@ The infra workflow, `.github/workflows/infra.yml`, has a `staging` job and a `pr
 - **prod**: only by `workflow_dispatch` with `prod: true` (after the staging job succeeded), environment `infra-prod`, whose
   required reviewers are the approval gate; it plans and applies `envs/prod`. `destroy` is never run by a workflow.
 
-Both jobs assume the AWS role `vars.INFRA_ROLE_ARN` through OIDC (`vars.AWS_REGION`) and initialize the R2 `s3` backend with
+Both jobs also pass `CLOUDFLARE_API_TOKEN` (secret), `TF_VAR_base_domain` (`vars.BASE_DOMAIN`) and `TF_VAR_cloudflare_account_id`
+(`vars.CLOUDFLARE_ACCOUNT_ID`) to every step, all written by the bootstrap. Both jobs assume the AWS role `vars.INFRA_ROLE_ARN` through OIDC (`vars.AWS_REGION`) and initialize the R2 `s3` backend with
 `vars.TOFU_STATE_BUCKET` and `vars.R2_ENDPOINT` plus the GitHub secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, all written
 by the bootstrap. Each job loads `.github/secrets/<environment>.enc.yaml` (`SOPS_AGE_KEY_STAGING` / `SOPS_AGE_KEY_PRODUCTION`). Runs of the
 same ref queue (`concurrency` group `infra-<ref>`, never cancelled).
@@ -468,6 +470,20 @@ State lives in a Cloudflare R2 bucket through the `s3` backend, one key per envi
 needs, but the lock was never exercised against R2: test two concurrent applies before relying on it). R2 has no bucket
 versioning, so a corrupted state cannot be rolled back: copy it elsewhere periodically.
 
+### Webhook edge and its stable domain
+
+Each environment applies `modules/webhook-edge` (SQS queue and DLQ, the Lambda behind a function URL, alarms, and the worker's IAM
+user `<name_prefix>-worker` with the consume policy attached and an access key) and `modules/webhook-domain`. Lambda function URLs
+cannot take custom domains, so a Cloudflare Worker forwards every request unchanged (method, headers, body) to the function URL and
+is attached with a Workers custom domain (DNS record and certificate included) to `webhook.<base_domain>` (prod) or
+`staging-webhook.<base_domain>` (staging: free certificates cover one subdomain level, so not `webhook.staging.<domain>`).
+Replacing the Lambda never changes the public URL. CI needs `CLOUDFLARE_API_TOKEN` (secret, a token the bootstrap scopes to Workers
+scripts of the account plus Zone read, DNS and Workers routes edit on the zone only), `CLOUDFLARE_ACCOUNT_ID` and `BASE_DOMAIN`
+(variables, passed as `TF_VAR_*`); the bootstrap writes all three.
+
+The app's own hostnames are not managed by OpenTofu: a shared Cloudflare Tunnel, if the project uses one, routes them and creates
+their DNS records from the dashboard. A new app hostname needs a route added there (Zero Trust > Networks > Tunnels > the tunnel > Routes).
+
 Local, read-only check (never apply from a laptop):
 
 ```sh
@@ -475,10 +491,21 @@ bun run export --cwd backend
 cd infra/cloud/envs/staging && tofu init -backend=false && tofu validate
 ```
 
-After the first workflow apply (the job summary prints `WEBHOOK_BASE_URL`, `WEBHOOK_QUEUE_URL` and `CONSUME_POLICY_ARN`; `bun run infra:outputs [staging|prod|all]`
-recovers them any time into the gitignored `tmp/infra/<env>.env`, using the remote state and `tmp/r2-credentials.env` written by the bootstrap): register `<function_url>webhooks/<source>` in the provider dashboard (one `sources` entry per
-source in `backend/src/lambda/webhooks.ts`), set `WEBHOOK_QUEUE_URL` on the worker from the `queue_url` output and attach
-`consume_policy_arn` to the worker's identity. Changing an environment's `name_prefix` replaces its resources and changes the webhook function URL: re-register it in the provider dashboard and update `WEBHOOK_QUEUE_URL`.
+After the first workflow apply, run `bun run infra:outputs [staging|prod|all]`. It reads the remote state (R2 credentials from
+`tmp/r2-credentials.env`, bucket and endpoint from `gh variable get`) and writes the gitignored `tmp/infra/<env>.env` (mode 600, it
+holds a secret) with `WEBHOOK_BASE_URL`, `WEBHOOK_QUEUE_URL` and the worker's `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
+`AWS_REGION`. Then, by hand:
+
+- register `$WEBHOOK_BASE_URL/<source>` once in the provider dashboard (one `sources` entry per source in
+  `backend/src/lambda/webhooks.ts`): the base is the stable `https://<host>/webhooks` and no longer changes when the Lambda is replaced;
+- put `WEBHOOK_QUEUE_URL` and the worker's `AWS_*` in the worker's secrets (`infra/kubernetes/overlays/<env>/secret.enc.yaml` or
+  `infra/compose/production.enc.env`) through `sops`; the consume policy is already attached to the worker's IAM user.
+
+The `infra.yml` job summary prints only the public `WEBHOOK_BASE_URL` and `WEBHOOK_QUEUE_URL`, never a credential. The worker's access
+key lives in the environment's state (like `WEBHOOK_SECRET`): keep the R2 bucket private, and rotate it with
+`tofu apply -replace=module.webhook_edge.aws_iam_access_key.worker` from a trusted machine, then rerun `infra:outputs`.
+Changing an environment's `name_prefix` replaces its resources (new queue URL and worker user, same public webhook URL): update
+`WEBHOOK_QUEUE_URL` and the worker's `AWS_*`.
 
 ## Kubernetes and Argo CD
 
