@@ -18,7 +18,7 @@ fills the values with `sops`.
 | `infra/kubernetes/overlays/prod/secret.enc.yaml`    | Secret `ts-monorepo-env`, namespace `ts-monorepo-prod`    | sops-secrets-operator           | personal, prod                           |
 | `infra/compose/production.enc.env`                  | `compose.production.yaml` (`.env`)                        | `sops decrypt` on the host      | personal, prod                           |
 | `.github/secrets/staging.enc.yaml`                  | nightly and CI workflows                                  | `.github/actions/sops-env`      | personal, staging                        |
-| `.github/secrets/production.enc.yaml`               | stable workflows                                          | `.github/actions/sops-env`      | personal, prod                           |
+| `.github/secrets/prod.enc.yaml`                     | stable workflows                                          | `.github/actions/sops-env`      | personal, prod                           |
 | `backend/dev.enc.env`, `frontend/dev.enc.env`       | local `dev` (replaces `.env`)                             | `sops-run`, `scripts/dev-up.ts` | personal                                 |
 | `{backend,frontend,packages/sql}/local.enc.env`     | per-person variables (replace `.env`); **untracked**      | `sops-run`                      | personal                                 |
 | `infra/cloud/bootstrap.enc.env`                     | OpenTofu bootstrap (`bun run infra:bootstrap`)            | `scripts/with-secrets.ts`       | personal                                 |
@@ -242,12 +242,12 @@ steps:
 
 Which workflow loads which environment:
 
-| Workflow                                                              | Environment                                                                                         |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `nightly.yml` images, `grafana-dashboards.yml`, `infra.yml` `staging` | `staging` (`SOPS_AGE_KEY_STAGING`)                                                                  |
-| `apps.yml`                                                            | `inputs.channel` (`nightly` → `staging`, `stable` → `production`), including the Google Play upload |
-| `infra.yml` `production`                                              | `production` (`SOPS_AGE_KEY_PRODUCTION`)                                                            |
-| `stable.yml`, `ci.yml`                                                | none directly (`stable.yml` reaches `apps.yml` with `secrets: inherit`)                             |
+| Workflow                                                              | Environment                                                                                   |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `nightly.yml` images, `grafana-dashboards.yml`, `infra.yml` `staging` | `staging` (`SOPS_AGE_KEY_STAGING`)                                                            |
+| `apps.yml`                                                            | `inputs.channel` (`nightly` → `staging`, `stable` → `prod`), including the Google Play upload |
+| `infra.yml` `prod`                                                    | `prod` (`SOPS_AGE_KEY_PRODUCTION`)                                                            |
+| `stable.yml`, `ci.yml`                                                | none directly (`stable.yml` reaches `apps.yml` with `secrets: inherit`)                       |
 
 GitHub secrets that remain besides the two age keys: `GITHUB_TOKEN`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (written by
 `infra/cloud/bootstrap`, read by `infra.yml` to open the state backend), and `DATABASE_URL` for `ci.yml` (pull requests never

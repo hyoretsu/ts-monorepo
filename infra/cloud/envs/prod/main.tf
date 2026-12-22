@@ -36,7 +36,7 @@ variable "webhook_secret" {
 provider "aws" {
   region = var.region
   default_tags {
-    tags = { project = "ts-monorepo", environment = "production", managed-by = "opentofu" }
+    tags = { project = "ts-monorepo", environment = "prod", managed-by = "opentofu" }
   }
 }
 

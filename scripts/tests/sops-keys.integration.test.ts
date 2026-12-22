@@ -70,7 +70,7 @@ beforeAll(() => {
 			`    age: ${me}`,
 			"  - path_regex: ^\\.github/secrets/staging\\.enc\\.yaml$",
 			`    age: ${me}`,
-			"  - path_regex: ^\\.github/secrets/production\\.enc\\.yaml$",
+			"  - path_regex: ^\\.github/secrets/prod\\.enc\\.yaml$",
 			`    age: ${me}`,
 			"",
 		].join("\n"),
@@ -79,7 +79,7 @@ beforeAll(() => {
 	for (const [name, type] of [
 		["dev.enc.env", "dotenv"],
 		[".github/secrets/staging.enc.yaml", "yaml"],
-		[".github/secrets/production.enc.yaml", "yaml"],
+		[".github/secrets/prod.enc.yaml", "yaml"],
 	] as const) {
 		const body = type === "dotenv" ? "TOKEN=\n" : 'TOKEN: ""\n';
 		const out = Bun.spawnSync(
@@ -127,8 +127,8 @@ test("creates both keys, grants them per channel and stores the secrets", () => 
 	expect(run.stdout.toString() + run.stderr.toString()).not.toContain("AGE-SECRET-KEY-");
 
 	expect(canRead(staging, ".github/secrets/staging.enc.yaml")).toBe(true);
-	expect(canRead(staging, ".github/secrets/production.enc.yaml")).toBe(false);
-	expect(canRead(prod, ".github/secrets/production.enc.yaml")).toBe(true);
+	expect(canRead(staging, ".github/secrets/prod.enc.yaml")).toBe(false);
+	expect(canRead(prod, ".github/secrets/prod.enc.yaml")).toBe(true);
 	expect(canRead(prod, ".github/secrets/staging.enc.yaml")).toBe(false);
 	expect(canRead(staging, "dev.enc.env")).toBe(false);
 	expect(canRead(personal, "dev.enc.env")).toBe(true);

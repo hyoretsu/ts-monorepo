@@ -3,7 +3,7 @@
 # own recipients per environment: list them in the `age` field of the rule (comma separated, after the personal key),
 # then run `sops updatekeys <file>` on every file the rule matches.
 #   staging: cluster operator and the nightly workflows and infra staging (secret SOPS_AGE_KEY_STAGING)
-#   prod:    cluster operator, the compose deploy and the stable release and infra production (secret SOPS_AGE_KEY_PRODUCTION)
+#   prod:    cluster operator, the compose deploy and the stable release and infra prod (secret SOPS_AGE_KEY_PRODUCTION)
 creation_rules:
   # Local development and the bootstrap run on the maintainer's machine only: no cluster or workflow reads them.
   - path_regex: ^(backend|frontend)/dev\.enc\.env$
@@ -25,5 +25,5 @@ creation_rules:
     age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
   - path_regex: ^\.github/secrets/staging\.enc\.yaml$
     age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk
-  - path_regex: ^\.github/secrets/production\.enc\.yaml$
+  - path_regex: ^\.github/secrets/prod\.enc\.yaml$
     age: age1q33cpf8wj8l5guc76qwagpn7r828w5nd27hmw9s2t9ehzg2kzdkqxuvlvk

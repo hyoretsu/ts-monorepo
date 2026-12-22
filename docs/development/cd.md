@@ -5,9 +5,9 @@
 Everything merged to `main` is **nightly**; **stable** is a manual release of `main`: run `stable.yml` with a version.
 
 Two vocabularies, never mixed: the **channel** (`nightly`, `stable`) names a build and tags its images, releases and updater
-manifests; the **environment** (`staging`, `production`) names where it runs and names the SOPS files, the age keys
+manifests; the **environment** (`staging`, `prod`) names where it runs and names the SOPS files, the age keys
 (`SOPS_AGE_KEY_STAGING`, `SOPS_AGE_KEY_PRODUCTION`), the OpenTofu environments and the GitHub environments. Nightly runs
-against staging and stable against production. Names fixed by third parties stay as they are: the Google Play `beta` and
+against staging and stable against prod. Names fixed by third parties stay as they are: the Google Play `beta` and
 `production` tracks.
 
 Delivery is split by trigger, so each run only contains what applies to it:
@@ -381,7 +381,7 @@ it creates the role that a workflow would assume. The role and environments are 
     per-repository part creates a bucket-wide R2 API token (its S3 credentials are written to the GitHub secrets `R2_ACCESS_KEY_ID`
     and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env` so you can recover them), the `<name_prefix>-infra` role
     (limited to `<name_prefix>-*` SQS, Lambda, IAM, logs and alarms; adjust its policy to what the repository's infra workflow manages), the
-    environments `infra-plan`, `infra-staging`, `infra-production` (reviewers on production) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`,
+    environments `infra-plan`, `infra-staging`, `infra-prod` (reviewers on prod) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`,
     `R2_ENDPOINT`, `TOFU_STATE_BUCKET`. The `github_repository` and `name_prefix` variables default to this repository; set them
     (or copy the module) for another one.
 
@@ -400,17 +400,17 @@ it creates the role that a workflow would assume. The role and environments are 
 ## Infrastructure (OpenTofu)
 
 `infra/cloud/` holds the cloud resources as OpenTofu: `bootstrap` (above), `modules/webhook-edge` (the Lambda receiver, its
-SQS queue and DLQ, the consume policy and alarms; see [the webhook edge guide](webhook-edge.md)) and `envs/staging`, `envs/production`
+SQS queue and DLQ, the consume policy and alarms; see [the webhook edge guide](webhook-edge.md)) and `envs/staging`, `envs/prod`
 (one state each, using the module). Kubernetes manifests and the Argo CD `Application`s stay in `infra/kubernetes/`.
 
-The infra workflow, `.github/workflows/infra.yml`, has a `staging` job and a `production` job:
+The infra workflow, `.github/workflows/infra.yml`, has a `staging` job and a `prod` job:
 
 - on **pull requests** touching `infra/cloud/`, `backend/src/lambda/`, `backend/scripts/export-lambda.ts` or the workflow itself
   (environment `infra-plan`): `bun run export`, `tofu fmt -check`, `validate` and `plan` of `envs/staging`; nothing is applied. Fork
   pull requests skip the SOPS step and get no secrets;
 - on **push to `main`** with the same paths (environment `infra-staging`): the same steps, then `apply` of the saved plan;
-- **production**: only by `workflow_dispatch` with `production: true` (after the staging job succeeded), environment `infra-production`, whose
-  required reviewers are the approval gate; it plans and applies `envs/production`. `destroy` is never run by a workflow.
+- **prod**: only by `workflow_dispatch` with `prod: true` (after the staging job succeeded), environment `infra-prod`, whose
+  required reviewers are the approval gate; it plans and applies `envs/prod`. `destroy` is never run by a workflow.
 
 Both jobs assume the AWS role `vars.INFRA_ROLE_ARN` through OIDC (`vars.AWS_REGION`) and initialize the R2 `s3` backend with
 `vars.TOFU_STATE_BUCKET` and `vars.R2_ENDPOINT` plus the GitHub secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, all written
