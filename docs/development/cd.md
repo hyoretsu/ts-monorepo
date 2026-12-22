@@ -114,17 +114,37 @@ summary), not by tag.
 
 ## App builds and releases
 
-Set repository variables `VITE_API_URL` and `VITE_APP_URL` to HTTPS production
-URLs. Optionally set `VITE_CDN_URL` to the media CDN base URL (enables `cdnSrcSet` image variants). They reach both native/web builds and Turbo's frontend build cache key.
+Set `VITE_API_URL` and `VITE_APP_URL` to HTTPS production URLs in `.github/vars/<environment>.env` (see below). Optionally set `VITE_CDN_URL` to the media CDN base URL (enables `cdnSrcSet` image variants). They reach both native/web builds and Turbo's frontend build cache key.
 Set `DATABASE_URL` for the existing SQL/codegen build pipeline: the GitHub Actions secret `DATABASE_URL` for `ci.yml` (pull requests run no SOPS step), the same key in `.github/secrets/staging.enc.yaml` for the `nightly.yml` image builds. Dependency install
 uses the root `packageManager` Bun version and `--frozen-lockfile --ignore-scripts`;
 the explicit build generates contracts. Docker stages use that same Bun version.
 Rust compiler is pinned in `apps.yml`; update deliberately with Cargo.lock.
 Third-party workflow actions are pinned to commit SHAs with version comments.
 
+### Per-environment variables
+
+Non-secret settings live in committed dotenv files, one per environment: `.github/vars/staging.env` (nightly channel) and
+`.github/vars/prod.env` (stable channel). They are reviewable and may differ per channel, which repository variables could not
+(nightly and stable apps need different `VITE_API_URL`s). The `sops-env` action runs `.github/scripts/load-vars.py` first, exporting
+every non-empty `KEY=value` (comments and blank lines allowed, an empty value means unset), then decrypts
+`.github/secrets/<environment>.enc.yaml`, so a SOPS secret wins on a clash. Jobs read the values from the environment after the
+`sops-env` step; the file is never printed beyond the key names.
+
+| Key                                            | Used by                                                                          |
+| ---------------------------------------------- | -------------------------------------------------------------------------------- |
+| `VITE_API_URL`, `VITE_APP_URL`, `VITE_CDN_URL` | web image build args and native builds (`validate-build-urls.py` requires HTTPS) |
+| `TAURI_UPDATER_PUBKEY`                         | desktop in-app updates                                                           |
+| `S3_BUCKET`, `S3_ENDPOINT`, `S3_PREFIX`        | updater mirror (`publish-updater-cdn.py`)                                        |
+| `APPLE_DEVELOPMENT_TEAM`                       | iOS signing (with the `IOS_*` secrets)                                           |
+| `GRAFANA_URL`, `GRAFANA_FOLDER_UID`            | `grafana-dashboards.yml` (staging file)                                          |
+| `NIGHTLY_APP_PLATFORMS` (staging only)         | nightly platforms; unset builds `windows,linux,android`                          |
+
+Repository variables remain only for what the bootstrap writes (`INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT`,
+`TOFU_STATE_BUCKET`) plus `VARIANTS`, which `ci.yml` also reads outside any environment.
+
 - **Nightly apps** build on a main push whose CI passed and affected the frontend. By default only
   Windows, Linux and Android build, because macOS and iOS runners cost ten times a Linux one; set
-  repository variable `NIGHTLY_APP_PLATFORMS` (for example `all`, or `windows,linux,macos,android`) to
+  `NIGHTLY_APP_PLATFORMS` in `.github/vars/staging.env` (for example `all`, or `windows,linux,macos,android`) to
   change it. They publish to one rolling prerelease named `nightly`, recreated on every build, so
   there is no release noise. Versions are `X.Y.Z-nightly.<run number>`, injected into the Tauri config
   overlay at build time; the file itself is untouched.
@@ -159,8 +179,8 @@ One-time setup (run locally; nothing leaves the machine automatically):
 
 1. `bunx tauri signer generate -w ~/.tauri/updater.key` creates the signing key pair.
 2. Add `TAURI_SIGNING_PRIVATE_KEY` (file contents) and
-   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` to `.github/secrets/<environment>.enc.yaml` (with `sops set`, see [the secrets guide](secrets.md#github-actions)), and variable `TAURI_UPDATER_PUBKEY` (the
-   `.pub` contents).
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` to `.github/secrets/<environment>.enc.yaml` (with `sops set`, see [the secrets guide](secrets.md#github-actions)), and `TAURI_UPDATER_PUBKEY` (the
+   `.pub` contents) in `.github/vars/<environment>.env`.
 3. Never lose the private key: apps signed with another key can never update and
    need a manual reinstall.
 
@@ -187,8 +207,8 @@ installs, so nightlies never update them.
 
 **Private repositories:** installed apps cannot read GitHub releases, so the release job can mirror
 payloads and manifests into the public media bucket. Set `S3_ACCESS_KEY_ID` and
-`S3_SECRET_ACCESS_KEY` in `.github/secrets/<environment>.enc.yaml` and variables `VITE_CDN_URL`, `S3_BUCKET`, `S3_ENDPOINT` and optionally
-`S3_PREFIX` (the same bucket the backend uses; the CDN serves the prefix root).
+`S3_SECRET_ACCESS_KEY` in `.github/secrets/<environment>.enc.yaml` and `VITE_CDN_URL`, `S3_BUCKET`, `S3_ENDPOINT` and optionally
+`S3_PREFIX` in `.github/vars/<environment>.env` (the same bucket the backend uses; the CDN serves the prefix root).
 `publish-updater-cdn.py` uploads `updates/<variant>[/nightly]/<version>/<payload>` and then the channel's
 `latest.json` (skipping with a notice when unconfigured). Nightly payloads pile up with every main build:
 add a lifecycle rule expiring `updates/*/nightly/` objects after a few weeks.

@@ -233,11 +233,14 @@ steps:
   (`scripts/sops-keys.ts`, also `bun run sops:keys`): a key per project and environment at `~/.config/sops/age/<repo>-<environment>.txt`,
   granted on that environment's files and stored with `gh secret set`, never in the OpenTofu state.
 - Keep out of the encrypted files whatever is needed before decryption or issued by GitHub: `GITHUB_TOKEN`, OIDC roles
-  and every `vars.*`.
+  and the repository variables written by the bootstrap.
 - Never call the action from a `pull_request` workflow that runs fork code.
 - Secrets are read from the commit the workflow runs on: change a value with a normal commit of the encrypted file.
 - Not migrated, because they are needed before any decryption or issued by GitHub: `GITHUB_TOKEN`, the OIDC role, the R2
-  credentials written by `infra/cloud/bootstrap`, and every `vars.*`.
+  credentials written by `infra/cloud/bootstrap` and the repository variables it writes (`INFRA_ROLE_ARN`, `AWS_REGION`,
+  `R2_ENDPOINT`, `TOFU_STATE_BUCKET`).
+- Non-secret per-environment settings (`VITE_API_URL`, `S3_BUCKET`, `GRAFANA_URL`, ...) live in the committed
+  `.github/vars/<environment>.env`, which the same action loads before decrypting (the table is in [the CD guide](cd.md#per-environment-variables)).
 - A workflow that needs a value adds the action after checkout and reads `env.X`.
 
 Which workflow loads which environment:
