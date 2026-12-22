@@ -399,7 +399,7 @@ it creates the role that a workflow would assume. The role and environments are 
     (default) creates them, `adopt_account=true` imports them through `import` blocks (rerunning with the flag after the import is a
     no-op). Both have `prevent_destroy` and ignore attribute drift, since every repository's state points at them. The
     per-repository part creates a bucket-wide R2 API token (its S3 credentials are written to the GitHub secrets `R2_ACCESS_KEY_ID`
-    and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env` so you can recover them), the `<name_prefix>-infra` role
+    and `R2_SECRET_ACCESS_KEY`, and to the gitignored `tmp/r2-credentials.env` so you can recover them; `bun run infra:outputs` reads them from there), the `<name_prefix>-infra` role
     (limited to `<name_prefix>-*` SQS, Lambda, IAM, logs and alarms; adjust its policy to what the repository's infra workflow manages), the
     environments `infra-plan`, `infra-staging`, `infra-prod` (reviewers on prod) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`,
     `R2_ENDPOINT`, `TOFU_STATE_BUCKET`. The `github_repository` and `name_prefix` variables default to this repository; set them
@@ -452,7 +452,8 @@ bun run export --cwd backend
 cd infra/cloud/envs/staging && tofu init -backend=false && tofu validate
 ```
 
-After the first workflow apply: register `<function_url>webhooks/<source>` in the provider dashboard (one `sources` entry per
+After the first workflow apply (the job summary prints `WEBHOOK_BASE_URL`, `WEBHOOK_QUEUE_URL` and `CONSUME_POLICY_ARN`; `bun run infra:outputs [staging|prod|all]`
+recovers them any time into the gitignored `tmp/infra/<env>.env`, using the remote state and `tmp/r2-credentials.env` written by the bootstrap): register `<function_url>webhooks/<source>` in the provider dashboard (one `sources` entry per
 source in `backend/src/lambda/webhooks.ts`), set `WEBHOOK_QUEUE_URL` on the worker from the `queue_url` output and attach
 `consume_policy_arn` to the worker's identity. Changing an environment's `name_prefix` replaces its resources and changes the webhook function URL: re-register it in the provider dashboard and update `WEBHOOK_QUEUE_URL`.
 
