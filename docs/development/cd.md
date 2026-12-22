@@ -12,14 +12,14 @@ against staging and stable against prod. Names fixed by third parties stay as th
 
 Delivery is split by trigger, so each run only contains what applies to it:
 
-| Workflow                 | Trigger                                                                               | Does                                                                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`                 | pull request, or called by `nightly.yml`                                              | checks (type-check, build, tests of the affected packages)                                                                  |
-| `nightly.yml`            | push to `main`                                                                        | CI, then nightly images and nightly apps                                                                                    |
-| `stable.yml`             | manual (`workflow_dispatch`, input `version`), on `main`                              | `verify`, `release` (version commit and tag), `promote` (image retag), `apps` (stable apps), `bump` (next patch on `main`)  |
-| `apps.yml`               | called by the two above (`channel`, `platform`, `publish`, `variants`, `sha`)         | plan, native builds, GitHub release, updater mirror, Google Play; `sha` selects the commit to build (default: the caller's) |
-| `infra.yml`              | pull request / push to `main` touching `infra/cloud/**` or the Lambda sources, manual | OpenTofu `fmt`, `validate`, `plan` and `apply` of the webhook edge ([Infrastructure (OpenTofu)](#infrastructure-opentofu))  |
-| `grafana-dashboards.yml` | see [the observability guide](observability.md)                                       | pushes the dashboards to Grafana                                                                                            |
+| Workflow                 | Trigger                                                                                | Does                                                                                                                               |
+| ------------------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`                 | pull request, or called by `nightly.yml`                                               | checks (type-check, build, tests of the affected packages)                                                                         |
+| `nightly.yml`            | push to `main`                                                                         | CI, then nightly images and nightly apps                                                                                           |
+| `stable.yml`             | manual (`workflow_dispatch`, input `version`), on `main`                               | `verify`, `release` (version commit and tag), `promote` (image retag), `apps` (stable apps), `bump` (next patch on `main`)         |
+| `apps.yml`               | called by the two above (`channel`, `platform`, `publish`, `variants`, `sha`)          | plan, native builds, GitHub release, updater mirror, Google Play; `sha` selects the commit to build (default: the caller's)        |
+| `infra.yml`              | pull request / push to `main` touching `infra/cloud/**` or the Lambda sources, manual  | OpenTofu `fmt`, `validate`, `plan` and `apply` of the webhook edge ([Infrastructure (OpenTofu)](#infrastructure-opentofu))         |
+| `grafana-dashboards.yml` | push to `main` / pull request touching the dashboards or `infra/cloud/grafana`, manual | OpenTofu `plan` (and `apply` outside pull requests) of the Grafana dashboards ([Grafana dashboards](#grafana-dashboards-opentofu)) |
 
 `nightly.yml` runs CI first and publishes only if it passes (CI is called as a reusable workflow, so the checks run once per commit):
 
@@ -317,6 +317,21 @@ Configure all selected variants with the same version and distinct Android
 package identifiers; Play preflight rejects conflicting variants. A single iOS provisioning
 profile can sign only matching identifiers; use default simulator mode for multiple
 variants or split signing credentials into variant-specific environments first.
+
+## Grafana dashboards (OpenTofu)
+
+`infra/cloud/grafana` manages the project's folder (title `ts-monorepo`, optional uid from `GRAFANA_FOLDER_UID`) and one `grafana_dashboard`
+per `observability/grafana/dashboards/*.json` (`overwrite = true`, so dashboards previously pushed with curl are adopted by their
+uid). State lives in the same R2 bucket (`ts-monorepo/grafana.tfstate`). `.github/workflows/grafana-dashboards.yml` runs on changes to
+the dashboards, the module or the workflow: a pull request (non-fork) only runs `tofu fmt -check`, `validate` and `plan`; a push to
+`main` or a manual run also applies. Applies are never cancelled; only superseded pull request plans are. Without `GRAFANA_URL`
+(`.github/vars/staging.env`) or `GRAFANA_TOKEN` (SOPS) the job skips with a notice. It reads the R2 state backend from the bootstrap's
+`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `TOFU_STATE_BUCKET` and `R2_ENDPOINT`; no AWS role is used.
+
+No admin credential is needed. Once, by hand, in Grafana: create a service account with the **Editor** role, add a token and store
+it with `sops set .github/secrets/staging.enc.yaml '["GRAFANA_TOKEN"]' '"<token>"'`. If `GRAFANA_FOLDER_UID` names a folder that
+already exists, import it before the first apply (`tofu import grafana_folder.this <uid>` in `infra/cloud/grafana`, with
+`GRAFANA_URL`, `GRAFANA_AUTH` and the R2 backend settings).
 
 ## Bootstrap (OpenTofu)
 

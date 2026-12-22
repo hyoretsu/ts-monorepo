@@ -2,7 +2,7 @@
 
 Everything that describes where the project runs, grouped by what it provisions:
 
-- `cloud/`: cloud resources as OpenTofu (`bootstrap/` applied by hand, `modules/webhook-edge`, `modules/webhook-domain`, `envs/staging`, `envs/prod`).
+- `cloud/`: cloud resources as OpenTofu (`bootstrap/` applied by hand, `modules/webhook-edge`, `modules/webhook-domain`, `envs/staging`, `envs/prod`, `grafana` for the dashboards).
 - `kubernetes/`: Kustomize manifests (`base/`, `overlays/`) and the Argo CD `AppProject` and `Application`s (`argocd/`).
 - `compose/`: files mounted by `compose.production.yaml`, and its encrypted environment (`production.enc.env`).
 
