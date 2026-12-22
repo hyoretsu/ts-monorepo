@@ -34,7 +34,7 @@ The shipped key names:
   `TAURI_SIGNING_PRIVATE_KEY[_PASSWORD]`, `DATABASE_URL`, `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`, `GRAFANA_URL`/`GRAFANA_TOKEN`
   and `WEBHOOK_SECRET` (read by `infra.yml` as `TF_VAR_webhook_secret`).
 - `infra/cloud/bootstrap.enc.env`: `CLOUDFLARE_API_TOKEN`, `GITHUB_TOKEN`, `TF_SECRET`, `TF_VAR_cloudflare_account_id`,
-  `TF_VAR_stable_reviewer_ids`.
+  `TF_VAR_prod_reviewer_ids`.
 
 A key that lives in a `dev.enc.env` is not repeated in that package's `.env.example`, which keeps only per-person variables.
 Empty values are ignored by `sops-run` and by `.github/actions/sops-env`, so the shipped files change no behavior until filled.
