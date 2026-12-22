@@ -42,7 +42,7 @@ provider "aws" {
 
 module "webhook_edge" {
   source        = "../../modules/webhook-edge"
-  name_prefix   = "ts-monorepo-beta" # legacy physical name: changing it replaces the live resources and the function URL
+  name_prefix   = "ts-monorepo-staging"
   lambda_bundle = var.lambda_bundle
   secret_env    = { WEBHOOK_SECRET = var.webhook_secret }
 }

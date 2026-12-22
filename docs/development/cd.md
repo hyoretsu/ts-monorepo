@@ -434,7 +434,7 @@ cd infra/cloud/envs/staging && tofu init -backend=false && tofu validate
 
 After the first workflow apply: register `<function_url>webhooks/<source>` in the provider dashboard (one `sources` entry per
 source in `backend/src/lambda/webhooks.ts`), set `WEBHOOK_QUEUE_URL` on the worker from the `queue_url` output and attach
-`consume_policy_arn` to the worker's identity.
+`consume_policy_arn` to the worker's identity. Changing an environment's `name_prefix` replaces its resources and changes the webhook function URL: re-register it in the provider dashboard and update `WEBHOOK_QUEUE_URL`.
 
 ## Kubernetes and Argo CD
 
