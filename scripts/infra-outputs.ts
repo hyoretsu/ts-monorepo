@@ -5,8 +5,9 @@
  *
  * For each environment it runs `tofu init` in `infra/cloud/envs/<env>` against the remote state (mirroring `.github/workflows/infra.yml`)
  * and `tofu output -json`, then writes the gitignored `tmp/infra/<env>.env` (mode 600) with
- *   WEBHOOK_BASE_URL    stable `https://<webhook host>/webhooks` (Cloudflare Worker in front of the Lambda); register
- *                       `$WEBHOOK_BASE_URL/<source>` once in the provider dashboard
+ *   WEBHOOK_URL         stable `https://<webhook host>` (Cloudflare Worker in front of the Lambda, which adds the `/webhooks`
+ *                       prefix itself); register `$WEBHOOK_URL/<source>` once in the provider dashboard. A project with known
+ *                       sources adds one `WEBHOOK_URL_<SOURCE>=https://<host>/<source>` line each (none in the template)
  *   WEBHOOK_QUEUE_URL   `WEBHOOK_QUEUE_URL` of the worker
  *   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION   credentials of the worker's IAM user (consume policy only)
  * Only the file paths are printed; the file holds a secret and is gitignored. Read-only: nothing is applied and no remote state is changed.
@@ -31,7 +32,7 @@ export function outputsToEnv(outputs: TofuOutputs): string {
 		return typeof value === "string" && value ? value : undefined;
 	};
 	const fields = [
-		["WEBHOOK_BASE_URL", "webhook_base_url"],
+		["WEBHOOK_URL", "webhook_url"],
 		["WEBHOOK_QUEUE_URL", "queue_url"],
 		["AWS_ACCESS_KEY_ID", "worker_access_key_id"],
 		["AWS_SECRET_ACCESS_KEY", "worker_secret_access_key"],

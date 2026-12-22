@@ -508,15 +508,17 @@ cd infra/cloud/envs/staging && tofu init -backend=false && tofu validate
 
 After the first workflow apply, run `bun run infra:outputs [staging|prod|all]`. It reads the remote state (R2 credentials from
 `tmp/r2-credentials.env`, bucket and endpoint from `gh variable get`) and writes the gitignored `tmp/infra/<env>.env` (mode 600, it
-holds a secret) with `WEBHOOK_BASE_URL`, `WEBHOOK_QUEUE_URL` and the worker's `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
+holds a secret) with `WEBHOOK_URL`, `WEBHOOK_QUEUE_URL` and the worker's `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
 `AWS_REGION`. Then, by hand:
 
-- register `$WEBHOOK_BASE_URL/<source>` once in the provider dashboard (one `sources` entry per source in
-  `backend/src/lambda/webhooks.ts`): the base is the stable `https://<host>/webhooks` and no longer changes when the Lambda is replaced;
+- register `$WEBHOOK_URL/<source>` once in the provider dashboard (one `sources` entry per source in
+  `backend/src/lambda/webhooks.ts`): the host is stable and no longer changes when the Lambda is replaced, and the Worker adds the
+  `/webhooks` prefix the Lambda serves, so providers never see it (a project with known sources also gets one
+  `WEBHOOK_URL_<SOURCE>=https://<host>/<source>` line each);
 - put `WEBHOOK_QUEUE_URL` and the worker's `AWS_*` in the worker's secrets (`infra/kubernetes/overlays/<env>/secret.enc.yaml` or
   `infra/compose/production.enc.env`) through `sops`; the consume policy is already attached to the worker's IAM user.
 
-The `infra.yml` job summary prints only the public `WEBHOOK_BASE_URL` and `WEBHOOK_QUEUE_URL`, never a credential. The worker's access
+The `infra.yml` job summary prints only the public `WEBHOOK_URL` and `WEBHOOK_QUEUE_URL`, never a credential. The worker's access
 key lives in the environment's state (like `WEBHOOK_SECRET`): keep the R2 bucket private, and rotate it with
 `tofu apply -replace=module.webhook_edge.aws_iam_access_key.worker` from a trusted machine, then rerun `infra:outputs`.
 Changing an environment's `name_prefix` replaces its resources (new queue URL and worker user, same public webhook URL): update

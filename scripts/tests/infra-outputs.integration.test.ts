@@ -4,14 +4,14 @@ import { outputsToEnv, parseDotenv } from "../infra-outputs";
 const outputs = {
 	queue_url: { value: "https://sqs.us-east-2.amazonaws.com/1/ts-monorepo-staging" },
 	region: { value: "us-east-2" },
-	webhook_base_url: { value: "https://staging-webhook.example.com/webhooks" },
+	webhook_url: { value: "https://staging-webhook.example.com" },
 	worker_access_key_id: { value: "AKIAEXAMPLE" },
 	worker_secret_access_key: { sensitive: true, value: "secret" },
 };
 
 test("maps tofu outputs to the env file", () => {
 	expect(outputsToEnv(outputs)).toBe(
-		"WEBHOOK_BASE_URL=https://staging-webhook.example.com/webhooks\n" +
+		"WEBHOOK_URL=https://staging-webhook.example.com\n" +
 			"WEBHOOK_QUEUE_URL=https://sqs.us-east-2.amazonaws.com/1/ts-monorepo-staging\n" +
 			"AWS_ACCESS_KEY_ID=AKIAEXAMPLE\n" +
 			"AWS_SECRET_ACCESS_KEY=secret\n" +
@@ -20,7 +20,7 @@ test("maps tofu outputs to the env file", () => {
 });
 
 test("names every missing output", () => {
-	expect(() => outputsToEnv({ webhook_base_url: outputs.webhook_base_url })).toThrow(
+	expect(() => outputsToEnv({ webhook_url: outputs.webhook_url })).toThrow(
 		"queue_url, worker_access_key_id, worker_secret_access_key, region",
 	);
 });
