@@ -35,6 +35,8 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       TF_VAR_base_domain: ${{ vars.BASE_DOMAIN }}
       TF_VAR_cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      # R2 endpoint of the state bucket: every command that reads the state needs it, `tofu output` included.
+      AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Load SOPS secrets
@@ -59,7 +61,6 @@ jobs:
       - name: Init
         working-directory: infra/cloud/envs/staging
         env:
-          AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
           STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -72,14 +73,12 @@ jobs:
       - name: Plan
         working-directory: infra/cloud/envs/staging
         env:
-          AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
           TF_VAR_webhook_secret: ${{ env.WEBHOOK_SECRET }}
         run: tofu plan -input=false -out=staging.tfplan
       - name: Apply
         if: github.event_name != 'pull_request'
         working-directory: infra/cloud/envs/staging
         env:
-          AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
           TF_VAR_webhook_secret: ${{ env.WEBHOOK_SECRET }}
         run: tofu apply -input=false staging.tfplan
       - name: Summarize outputs
@@ -100,6 +99,8 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       TF_VAR_base_domain: ${{ vars.BASE_DOMAIN }}
       TF_VAR_cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      # R2 endpoint of the state bucket: every command that reads the state needs it, `tofu output` included.
+      AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Load SOPS secrets
@@ -120,7 +121,6 @@ jobs:
       - name: Init
         working-directory: infra/cloud/envs/prod
         env:
-          AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
           STATE_BUCKET: ${{ vars.TOFU_STATE_BUCKET }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -131,7 +131,6 @@ jobs:
       - name: Plan and apply
         working-directory: infra/cloud/envs/prod
         env:
-          AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
           TF_VAR_webhook_secret: ${{ env.WEBHOOK_SECRET }}
         run: |
           tofu plan -input=false -out=prod.tfplan
