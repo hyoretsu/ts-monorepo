@@ -1,0 +1,38 @@
+name: Type-check
+
+# Called by ci.yml, which groups these jobs under one collapsible "Type-check" entry.
+on:
+  workflow_call:
+    inputs:
+      variants:
+        type: string
+        required: true
+      tasks:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check-types:
+    name: ${{ matrix.package }}${{ matrix.variant.suffix }}
+    env:
+      VARIANT: ${{ matrix.variant.slug }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/frontend/src-tauri/target${{ matrix.variant.suffix }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.variants) }}
+        package: ${{ fromJSON(inputs.tasks)['check-types'] }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Check types
+        uses: hyoretsu/gh-actions/check-types@main
+        with:
+          package: ${{ matrix.package }}

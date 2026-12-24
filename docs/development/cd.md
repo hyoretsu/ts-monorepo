@@ -21,6 +21,9 @@ Delivery is split by trigger, so each run only contains what applies to it:
 | `infra.yml`              | pull request / push to `main` touching `infra/cloud/**` or the Lambda sources, manual  | OpenTofu `fmt`, `validate`, `plan` and `apply` of the webhook edge ([Infrastructure (OpenTofu)](#infrastructure-opentofu))         |
 | `grafana-dashboards.yml` | push to `main` / pull request touching the dashboards or `infra/cloud/grafana`, manual | OpenTofu `plan` (and `apply` outside pull requests) of the Grafana dashboards ([Grafana dashboards](#grafana-dashboards-opentofu)) |
 
+Each job family runs in its own reusable workflow, so the run page groups it under one collapsible entry: `build.yml` (Build), `check-types.yml`
+(Type-check) and `tests.yml` (Tests), called by `ci.yml`, and `publish-images.yml` (Publish images), called by `nightly.yml`.
+
 `nightly.yml` runs CI first and publishes only if it passes (CI is called as a reusable workflow, so the checks run once per commit):
 
 | Channel | Trigger                                         | Images                                                                        | Apps                                                        | Google Play        |

@@ -1,0 +1,73 @@
+name: Build
+
+# Called by ci.yml, which groups these jobs under one collapsible "Build" entry.
+on:
+  workflow_call:
+    inputs:
+      build-packages:
+        type: string
+        required: true
+      variants:
+        type: string
+        required: true
+      frontend:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.package }}${{ matrix.variant.suffix }}
+    env:
+      VARIANT: ${{ matrix.variant.slug }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/frontend/src-tauri/target${{ matrix.variant.suffix }}
+    if: inputs.build-packages != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.variants) }}
+        package: ${{ fromJSON(inputs.build-packages) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Build
+        uses: hyoretsu/gh-actions/build@main
+        with:
+          package: ${{ matrix.package }}
+
+  android:
+    name: frontend (Android)${{ matrix.variant.suffix }}
+    env:
+      VARIANT: ${{ matrix.variant.slug }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/frontend/src-tauri/target${{ matrix.variant.suffix }}
+    if: github.event_name == 'pull_request' && inputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.variants) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # Tauri validates the bundle identifier before any beforeBuildCommand runs, so the
+      # variant branding (including its native identifier) must be prepared first.
+      - uses: ./.github/actions/setup-bun
+        with:
+          ignore-scripts: "true"
+
+      - name: Prepare variant branding
+        run: bunx turbo run variant:prepare --filter frontend --env-mode=loose
+
+      - name: Build Android app (debug, unsigned)
+        uses: hyoretsu/gh-actions/tauri-android-build@main
+        with:
+          args: --debug --apk
