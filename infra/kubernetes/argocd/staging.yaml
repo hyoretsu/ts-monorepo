@@ -7,8 +7,14 @@ spec:
   project: ts-monorepo
   source:
     repoURL: https://github.com/hyoretsu/ts-monorepo
-    targetRevision: main
+    # Moved by nightly.yml after the images of a `main` commit are published.
+    targetRevision: staging
     path: infra/kubernetes/overlays/staging
+    # Stamps the revision on the pod templates: the `nightly` tag never changes, so this is what rolls them.
+    kustomize:
+      commonAnnotationsEnvsubst: true
+      commonAnnotations:
+        ts-monorepo/revision: ${ARGOCD_APP_REVISION}
   destination:
     server: https://kubernetes.default.svc
     namespace: ts-monorepo-staging

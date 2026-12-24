@@ -534,6 +534,11 @@ and Ingress (class `traefik`); `overlays/staging` (namespace `ts-monorepo-stagin
 there. `infra/kubernetes/argocd/` has the `AppProject` and the two `Application`s (staging syncs automatically, prod manually);
 the `repoURL`, namespaces and project name follow this repository, so adapt them in a copy.
 
+Staging follows the `staging` branch, not `main`: the `Promote staging` job of `nightly.yml` moves it to a commit after
+that commit's images are published, so a sync never deploys ahead of its images. Argo CD stamps the revision on the pod
+templates (`ts-monorepo/revision`), which restarts the pods on every promotion although the tag stays `nightly`. Never commit
+to `staging` directly. After editing an `Application`, apply it with `kubectl apply -f infra/kubernetes/argocd/staging.yaml`.
+
 Migrations are an Argo CD `PreSync` Job (`ts-monorepo-migrate`) running `bun run migrate:deploy` from `packages/sql`, equivalent to the
 compose `migrate` service. Every workload reads one Secret, `ts-monorepo-env`, committed only encrypted
 (`overlays/*/secret.enc.yaml`, a `SopsSecret` turned into the Secret by sops-secrets-operator): see
