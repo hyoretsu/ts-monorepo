@@ -76,6 +76,13 @@
 			"inputs": ["src/migrations/**"],
 			"outputLogs": "new-only",
 		},
+		// The contract this type-check reads is emitted by the package's own export.
+		"sql#check-types": {
+			"cache": false,
+			"dependsOn": ["^export", "generate", "variant:prepare", "export"],
+			"inputs": ["$TURBO_DEFAULT$", "tsconfig*.json"],
+			"outputLogs": "new-only",
+		},
 		"test": {
 			"dependsOn": ["test:integration", "test:e2e"],
 		},
