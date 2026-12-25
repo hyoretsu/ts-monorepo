@@ -16,7 +16,7 @@ Delivery is split by trigger, so each run only contains what applies to it:
 | ------------------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `ci.yml`                 | pull request, or called by `nightly.yml`                                               | checks (type-check, build, tests of the affected packages)                                                                         |
 | `nightly.yml`            | push to `main`                                                                         | CI, then nightly images and nightly apps                                                                                           |
-| `stable.yml`             | manual (`workflow_dispatch`, input `version`), on `main`                               | `verify`, `release` (version commit and tag), `promote` (image retag), `apps` (stable apps), `bump` (next patch on `main`)         |
+| `stable.yml`             | manual (`workflow_dispatch`, input `version`), on `main`                               | `verify`, `release` (version commit and tag), `promote` (image retag), `apps` (stable apps)                                        |
 | `apps.yml`               | called by the two above (`channel`, `platform`, `publish`, `variants`, `sha`)          | plan, native builds, GitHub release, updater mirror, Google Play; `sha` selects the commit to build (default: the caller's)        |
 | `infra.yml`              | pull request / push to `main` touching `infra/cloud/**` or the Lambda sources, manual  | OpenTofu `fmt`, `validate`, `plan` and `apply` of the webhook edge ([Infrastructure (OpenTofu)](#infrastructure-opentofu))         |
 | `grafana-dashboards.yml` | push to `main` / pull request touching the dashboards or `infra/cloud/grafana`, manual | OpenTofu `plan` (and `apply` outside pull requests) of the Grafana dashboards ([Grafana dashboards](#grafana-dashboards-opentofu)) |
@@ -28,7 +28,7 @@ Each job family runs in its own reusable workflow, so the run page groups it und
 
 | Channel | Trigger                                         | Images                                                                        | Apps                                                        | Google Play        |
 | ------- | ----------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------ |
-| nightly | push to `main`, after CI                        | `nightly` and `sha-<commit>`                                                  | rolling `nightly` prerelease, version `X.Y.Z-nightly.<run>` | `beta` track       |
+| nightly | push to `main`, after CI                        | `nightly` and `sha-<commit>`                                                  | rolling `nightly` prerelease, version `0.0.0-nightly.<run>` | `beta` track       |
 | stable  | `stable.yml` run on `main` with `version=X.Y.Z` | the commit's `sha-<commit>` images retagged `stable` and `X.Y.Z` (no rebuild) | immutable `vX.Y.Z` release, built from the release commit   | `production` track |
 
 There is no `latest` tag. Library packages never become container targets. No workflow
@@ -43,7 +43,7 @@ publishes the `sha-<commit>` images) to finish, then run, on the `main` branch:
 gh workflow run stable.yml --ref main -f version=X.Y.Z
 ```
 
-The run is five jobs:
+The run is four jobs:
 
 1. `verify` refuses to start unless it runs on `main`, `X.Y.Z` is a plain version, `vX.Y.Z` does not exist yet and every
    `sha-<current main commit>` image exists (a commit that never passed CI on `main` has none).
@@ -54,11 +54,8 @@ The run is five jobs:
    overwrites a version that already points at another build.
 4. `apps` calls `apps.yml` for the stable channel with the release commit's `sha`: native apps with the final version, the
    immutable GitHub release, the updater mirror and the Google Play `production` upload.
-5. `bump` commits `chore: start X.Y.(Z+1) [skip ci]` to `main` so later nightlies sort above the release (see the end of this
-   page).
 
-The version files hold the **upcoming** release between runs: nightly builds are `<it>-nightly.<run>` and sort below it. Nightly app builds
-are skipped (with a notice) while `main` still holds an already released version.
+The version is chosen only here: the version files hold the **last released** version and nightlies ignore it.
 
 ### API URL per environment
 
@@ -152,7 +149,7 @@ GitHub secrets as well, not part of `.github/secrets/*.enc.yaml`.
   Windows, Linux and Android build, because macOS and iOS runners cost ten times a Linux one; set
   `NIGHTLY_APP_PLATFORMS` in `.github/vars/staging.env` (for example `all`, or `windows,linux,macos,android`) to
   change it. They publish to one rolling prerelease named `nightly`, recreated on every build, so
-  there is no release noise. Versions are `X.Y.Z-nightly.<run number>`, injected into the Tauri config
+  there is no release noise. Versions are `0.0.0-nightly.<run number>`, injected into the Tauri config
   overlay at build time; the file itself is untouched.
 - **Stable apps** build Windows (cross-compiled on Linux), Linux, macOS, Android and iOS in
   parallel (maximum five) from the release commit of `stable.yml`. `X.Y.Z` must equal the native version in
@@ -171,15 +168,31 @@ run; builds that fail never publish a partial release.
 Native desktop signing/notarization is not configured here. Windows/macOS
 installers may prompt users because they are unsigned.
 
-## In-app desktop updates
+## In-app updates
 
 Installed Windows, Linux (AppImage) and macOS apps update themselves through
 `tauri-plugin-updater`. `DesktopUpdateBanner` (mounted in `__root.tsx`) checks on
 launch and every 6 hours and offers "Update and restart"; the periodic check never
 restarts on its own, so open work is not lost. Before the UI mounts, `main.tsx` awaits
 `installUpdateBeforeLaunch` (`native-updater.ts`): a pending release is downloaded, installed and the
-app relaunched without asking (5 s check timeout; offline or any failure just starts the app). Mobile apps and `.deb`/`.rpm` installs use their
-stores or package managers instead.
+app relaunched without asking (5 s check timeout; offline or any failure just starts the app). `.deb`/`.rpm` installs use their package
+manager. iOS apps cannot update themselves: Apple only allows the App Store and TestFlight, which can both do it automatically.
+
+**Android:** APKs installed from GitHub releases update through the local plugin
+`frontend/src-tauri/plugins/android-update`, with the same banner. It reads the channel's manifest (below), picks the APK of
+the device's architecture (`android-aarch64`, `android-armv7`, `android-i686`, `android-x86_64`) and offers it when its
+`versionCode` is higher than the installed one, so each channel always gets its newest build. The APK is downloaded, checked
+(SHA-256, package name, `versionCode`) and installed:
+
+- **First update, or Android 11 and older:** the banner offers it and the system installer asks the user. The first time,
+  Android also asks to allow installs from the app.
+- **Afterwards, on Android 12+:** nobody is asked. The update is staged in the background and installed after the app has
+  been in the background for about 5 minutes, because installing closes the app (`SilentInstall.kt`). If Android refuses a
+  build, the banner offers that one.
+
+Google Play installs never do this: `build-native.py` adds the install permissions (`REQUEST_INSTALL_PACKAGES`,
+`UPDATE_PACKAGES_WITHOUT_USER_ACTION`) to the APKs only, and the plugin reports nothing without them. If Play re-signs the app
+with its own key, switching between a Play install and a GitHub APK needs an uninstall.
 
 One-time setup (run locally; nothing leaves the machine automatically):
 
@@ -207,9 +220,10 @@ The channel is compiled into the app through its updater endpoints, so each app 
 | nightly | `releases/download/nightly/updater-<variant>.json` | `updates/<variant>/nightly/latest.json` |
 
 A stable release also replaces the nightly channel's manifests, so nightly installs update to the
-stable build when it ships, and keep following nightlies afterwards (`X.Y.Z-nightly.N` sorts below `X.Y.Z`
-and above the previous release). Only the repository's latest stable release is served to stable
-installs, so nightlies never update them.
+stable build when it ships, whatever its number: `0.0.0-nightly.N` sorts above every earlier nightly and below any
+`X.Y.Z`. From then on they run the stable build and follow the stable channel; going back to nightly means installing a
+nightly again. Only the repository's latest stable release is served to stable installs, so nightlies never update them.
+The two channels are built with their own API URL, so that update also changes the backend the app talks to.
 
 **Private repositories:** installed apps cannot read GitHub releases, so the release job can mirror
 payloads and manifests into the public files bucket. The bootstrap creates that bucket and writes everything the mirror
@@ -274,12 +288,16 @@ The pipeline sets compile/target SDK from `ANDROID_TARGET_SDK` in `apps.yml`
 Runner build also pins AGP 8.9.1 with Gradle 8.11.1, compatible with API 36.
 Update these together as Google Play target policy evolves.
 
-`versionCode` is `100000000 + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT`,
-supplied through a Tauri config overlay. The offset exceeds the old epoch-minute
-scheme. Attempts 1-99 are supported. Preserve the workflow identity/run counter;
-if migrating from another numbering scheme, verify the next number exceeds Play's
-last uploaded version. Codes do not depend on Git commit timestamps, and every nightly and
-stable build gets its own, higher one.
+`versionCode` (and the iOS `bundleVersion`) is the number of tens of seconds since the epoch, computed once per run by
+`plan-cd.py` and supplied through a Tauri config overlay. Nightly and stable are separate workflows with separate run
+counters, so only a shared clock guarantees that a stable build is newer than the nightlies before it: Android refuses to
+install a lower code over a higher one. Retrying failed jobs keeps the run's number; a new run gets a higher one.
+
+**One signing key for both channels.** Android also refuses an update signed with another key, so
+`ANDROID_KEYSTORE_*` must hold the same key in the staging and prod SOPS files. Run `bun run android:certificate` once: it
+compares both environments and writes the certificate's public fingerprint to `.github/android-certificate.sha256`; commit
+that file. Every publishing run checks the keystore against it before building anything. While the file is missing, nightly
+only warns; `stable.yml` checks it first and stops before tagging or publishing anything.
 
 Google Play is part of the same pipeline instead of a separate promotion: the `play` job
 runs after the GitHub release, downloads the signed AAB built **by that same run** (so no
@@ -313,7 +331,7 @@ In the template, `VARIANTS` is a newline-separated list of branding slugs.
 Manual `variants` input accepts comma-separated slugs and overrides it. Empty
 selection builds the default brand. Images and native apps preserve a matrix per
 variant. All variants share one version/release (and one rolling `nightly` prerelease); filenames and caches carry
-variant suffixes. Update `branding/defaults/tauri.conf.json` for the upcoming release version.
+variant suffixes. `stable.yml` sets the release version.
 Variant branding still uses the template's configured database and asset sources.
 Native initialization follows branding so generated projects use its identifier.
 Configure all selected variants with the same version and distinct Android
@@ -584,4 +602,4 @@ locally with temporary output/summary files and synthetic artifacts, without bui
 or publishing. Cross-platform signing, Xcode, Android SDK and real registry/store
 uploads require their respective runners and configured credentials.
 
-`stable.yml` ends with a `bump` job: `tauri.conf.json` holds the upcoming release, so after `vX.Y.Z` is published it commits `X.Y.(Z+1)` to `main` (`[skip ci]`, no-op if the file no longer holds the released version). Branch protection must allow `github-actions[bot]` to push to `main` (the `release` and `bump` jobs both do); to release a minor or major, pass that version to `stable.yml` (the next `bump` goes to the following patch).
+`stable.yml` pushes the release commit and tag to `main` itself (`[skip ci]`, so it does not trigger a nightly run). Branch protection must allow `github-actions[bot]` to push to `main`.

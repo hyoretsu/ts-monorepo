@@ -13,7 +13,10 @@ pub fn run() {
             let _ = window.set_focus();
         }
     }));
-    // In-app updates are desktop-only; mobile updates go through the stores.
+    // Updates for APKs installed from GitHub releases; inert without the endpoints that CI injects into them.
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_android_update::init());
+    // Desktop updater; Android has its own plugin above and iOS updates through the store.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let builder = builder
         .plugin(tauri_plugin_process::init())

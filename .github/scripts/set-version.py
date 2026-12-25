@@ -2,10 +2,11 @@
 
 Usage: python .github/scripts/set-version.py X.Y.Z
 
-Updates the root (when it declares one) and frontend `package.json`, the Tauri config, the app crate in
+Updates the root (when it declares one) and frontend `package.json`, the Tauri config (and its default branding copy), the app crate in
 `frontend/src-tauri/Cargo.toml` plus any `frontend/src-tauri/plugins/*/Cargo.toml` crate, and their entries in
 `Cargo.lock` (so `--locked` builds keep working). Formatting is preserved, and every file must hold the expected
-number of matches: a layout change fails loudly instead of leaving versions out of sync. Imported by bump-version.py.
+number of matches: a layout change fails loudly instead of leaving versions out of sync. Run by
+stable.yml with the version chosen for the release; nightlies never use it.
 """
 import re
 import sys
@@ -32,6 +33,9 @@ def targets(root):
     # The root package.json only records a version when the project chose to.
     if re.search(JSON_VERSION, (root / "package.json").read_text(encoding="utf-8"), flags=re.M):
         found.insert(0, ("package.json", JSON_VERSION, 1))
+    # Default branding is the source of the app version (plan-cd.py reads it; prepare-variant.ts copies it over the shell's).
+    if (root / "branding/defaults/tauri.conf.json").exists():
+        found.append(("branding/defaults/tauri.conf.json", JSON_VERSION, 1))
     crates = [f"{TAURI}/Cargo.toml", *sorted(str(p.relative_to(root)) for p in (root / TAURI / "plugins").glob("*/Cargo.toml"))]
     names = []
     for crate in crates:

@@ -2,12 +2,12 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { LuDownload } from "react-icons/lu";
 import { Button } from "@/components/ui/Button";
-import { canUpdateNatively, checkNativeUpdate } from "@/lib/native-updater";
+import { canUpdateNatively, checkNativeUpdate, isAndroid } from "@/lib/native-updater";
 import { toast } from "@/lib/toast";
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
-/** Desktop-only: announces a new release and installs it on demand. Never restarts by itself, so open work is not lost. */
+/** Desktop and Android shells: announces a new release and installs it on demand. Never restarts by itself, so open work is not lost. */
 export function DesktopUpdateBanner() {
 	const { t } = useTranslation();
 	const updateQuery = useQuery({
@@ -40,7 +40,13 @@ export function DesktopUpdateBanner() {
 					variant="outline"
 				>
 					<LuDownload />
-					{t(installMutation.isPending ? "desktopUpdate.installing" : "desktopUpdate.install")}
+					{t(
+						installMutation.isPending
+							? "desktopUpdate.installing"
+							: isAndroid()
+								? "desktopUpdate.installAndroid"
+								: "desktopUpdate.install",
+					)}
 				</Button>
 			</section>
 		</aside>

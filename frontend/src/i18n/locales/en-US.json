@@ -19,6 +19,7 @@
 			"available": "Version {{version}} is available.",
 			"error": "Could not update the app. Try again.",
 			"install": "Update and restart",
+			"installAndroid": "Update",
 			"installing": "Updating...",
 			"launching": "Updating to version {{version}}..."
 		},

@@ -14,6 +14,13 @@
 					"permissions": ["process:allow-restart", "updater:default"],
 					"platforms": ["linux", "macOS", "windows"],
 					"windows": ["main"]
+				},
+				{
+					"description": "In-app updates on Android (the plugin is only compiled there)",
+					"identifier": "android-update",
+					"permissions": ["android-update:default"],
+					"platforms": ["android"],
+					"windows": ["main"]
 				}
 			],
 			"csp": null
