@@ -133,6 +133,7 @@ def call_messages(*, base_url: str, api_key: str, model: str, user_prompt: str) 
         method="POST",
         headers={
             "Authorization": f"Bearer {api_key}",
+            "User-Agent": "release-notes/1.0",
             "x-api-key": api_key,
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
@@ -221,6 +222,15 @@ def main() -> int:
             previous_label=prev_label,
             chunks=chunks,
         )
+    except urllib.error.HTTPError as exc:
+        body = ""
+        try:
+            body = exc.read().decode("utf-8", errors="replace").strip()
+        except OSError:
+            pass
+        detail = f" — {body[:500]}" if body else ""
+        print(f"::warning::Failed to generate AI release notes: {exc}{detail}")
+        return 0
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, KeyError, OSError) as exc:
         print(f"::warning::Failed to generate AI release notes: {exc}")
         return 0
