@@ -27,3 +27,16 @@ tauri-plugin-android-update = { path = "plugins/android-update" }
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
+
+# Releases are optimized for size.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
+# Dev builds favour build speed over size: Cargo's defaults, without the debug symbols that made each
+# Android library over 100 MB.
+[profile.dev]
+debug = false
+strip = true

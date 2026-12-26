@@ -292,6 +292,9 @@ GitHub bills Linux 1x, Windows 2x and macOS 10x. To spend the least:
   macOS, so there is no supported Linux path. Cost is limited instead by building only
   the published bundle (`--bundles dmg`), Rust/Bun caches, stable-only macOS/iOS builds by default
   (`NIGHTLY_APP_PLATFORMS`) and frontend-only nightly triggers.
+- **Nightly apps use a faster release profile** (`apps.yml`: thin LTO, 16 codegen units); stable keeps the smaller
+  one of `Cargo.toml`. The Rust dependency caches hold the nightly profile and only nightly saves them; raise their
+  `prefix-key` when that profile changes.
 - Each build only bundles what is published; `CARGO_INCREMENTAL=0` keeps caches small.
 - Android also caches Gradle. CI cancels superseded PR runs (and build-only app
   dispatches; publishing runs are never cancelled), caches Playwright browsers and the
@@ -315,6 +318,8 @@ GitHub bills Linux 1x, Windows 2x and macOS 10x. To spend the least:
 Release builds require, in `.github/secrets/<environment>.enc.yaml`, `ANDROID_KEYSTORE_BASE64` (base64 PKCS#12),
 `ANDROID_KEYSTORE_PASSWORD` (store and key password), and `ANDROID_KEY_ALIAS`.
 Without these, manual build-only runs create debug APKs; releases fail preflight.
+Signed releases publish one APK per architecture (`--split-per-abi`; phones use `arm64`) and one unsplit AAB, which Play
+splits per device. The size settings are the Cargo profiles in `frontend/src-tauri/Cargo.toml`; debug builds have no native symbols.
 Generated Android projects are initialized after applying branding. Signing files
 are temporary and removed with an `always()` step.
 
