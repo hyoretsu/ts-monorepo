@@ -15,6 +15,14 @@
 				"invalidCredentials": "Use any email and a password with at least 6 characters."
 			}
 		},
+		"colorField": {
+			"area": "Saturation and brightness",
+			"areaValue": "Saturation {{saturation}}%, brightness {{brightness}}%",
+			"choose": "Choose a custom color",
+			"custom": "Custom color",
+			"hex": "Hexadecimal color",
+			"hue": "Hue"
+		},
 		"desktopUpdate": {
 			"available": "Version {{version}} is available.",
 			"error": "Could not update the app. Try again.",

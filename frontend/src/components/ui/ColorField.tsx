@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { LuPipette } from "react-icons/lu";
 import { Input } from "@/components/ui/Input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
@@ -26,13 +27,15 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
  * Pointer and keyboard operable (arrow keys move the area, Shift for bigger steps).
  */
 export function ColorField({
-	"aria-label": ariaLabel = "Escolher cor personalizada",
+	"aria-label": ariaLabel,
 	className,
 	disabled,
 	onChange,
 	selected,
 	value,
 }: ColorFieldProps) {
+	const { t } = useTranslation();
+	const label = ariaLabel ?? t("colorField.choose");
 	const [open, setOpen] = useState(false);
 	const area = useRef<HTMLDivElement>(null);
 	const color = value ?? "#6b7280";
@@ -72,7 +75,7 @@ export function ColorField({
 		<Popover onOpenChange={setOpen} open={open}>
 			<PopoverTrigger asChild>
 				<button
-					aria-label={value ? `${ariaLabel} (${value})` : ariaLabel}
+					aria-label={value ? `${label} (${value})` : label}
 					aria-pressed={selected}
 					className={cn(
 						"flex size-6 cursor-pointer items-center justify-center rounded-full border text-white disabled:cursor-not-allowed",
@@ -82,7 +85,7 @@ export function ColorField({
 					)}
 					disabled={disabled}
 					style={value ? { backgroundColor: value } : undefined}
-					title="Cor personalizada"
+					title={t("colorField.custom")}
 					type="button"
 				>
 					<LuPipette aria-hidden className="size-3.5 drop-shadow" />
@@ -90,11 +93,14 @@ export function ColorField({
 			</PopoverTrigger>
 			<PopoverContent align="end" className="w-64 gap-3 p-3">
 				<div
-					aria-label="Saturação e brilho"
+					aria-label={t("colorField.area")}
 					aria-valuemax={100}
 					aria-valuemin={0}
 					aria-valuenow={Math.round(hsv.value * 100)}
-					aria-valuetext={`Saturação ${Math.round(hsv.saturation * 100)}%, brilho ${Math.round(hsv.value * 100)}%`}
+					aria-valuetext={t("colorField.areaValue", {
+						brightness: Math.round(hsv.value * 100),
+						saturation: Math.round(hsv.saturation * 100),
+					})}
 					className="focus-visible:ring-ring relative h-36 shrink-0 cursor-crosshair touch-none overflow-hidden rounded-lg border outline-none focus-visible:ring-2"
 					onKeyDown={fromKeyboard}
 					onPointerDown={event => {
@@ -121,7 +127,7 @@ export function ColorField({
 					/>
 				</div>
 				<input
-					aria-label="Matiz"
+					aria-label={t("colorField.hue")}
 					className="h-3 w-full cursor-pointer appearance-none rounded-full border bg-[linear-gradient(to_right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)]"
 					max={360}
 					min={0}
@@ -139,7 +145,7 @@ export function ColorField({
 					value={Math.round(hsv.hue)}
 				/>
 				<Input
-					aria-label="Cor em hexadecimal"
+					aria-label={t("colorField.hex")}
 					autoComplete="off"
 					maxLength={7}
 					name="color"
