@@ -345,7 +345,7 @@ jobs:
   # Nightly apps: main pushes that affected the frontend, or a manual build-only dispatch (artifacts only).
   # The plan and the builds run alongside CI, and only the publication waits for it: a broken commit costs cancelled builds, never a release.
   apps-plan:
-    name: Nightly apps plan
+    name: "Apps: plan"
     needs: detect
     if: >-
       !cancelled() && (
@@ -360,7 +360,7 @@ jobs:
       variants: ${{ inputs.variants || '' }}
 
   apps:
-    name: Nightly apps
+    name: "Apps: build"
     needs: apps-plan
     if: ${{ !cancelled() && needs.apps-plan.result == 'success' && needs.apps-plan.outputs.matrix != '[]' }}
     uses: ./.github/workflows/apps.yml
@@ -390,7 +390,7 @@ jobs:
       - run: echo "CI failed, so the app build was cancelled." >> "$GITHUB_STEP_SUMMARY"
 
   apps-publish:
-    name: Publish nightly apps
+    name: "Apps: publish"
     needs: [ci, wait-ci, apps-plan, apps]
     if: >-
       !cancelled() && needs.apps-plan.result == 'success' &&
