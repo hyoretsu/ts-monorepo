@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
-	await page.goto("/tests/browser/fixture.html", { waitUntil: "domcontentloaded" });
+	await page.goto("/tests/browser/fixtures/overlays.html", { waitUntil: "domcontentloaded" });
 });
 test("Back unwinds nested modals without moving the background", async ({ page }) => {
 	const viewport = page.getByTestId("background").locator('[data-slot="scroll-area-viewport"]');

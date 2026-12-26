@@ -1,20 +1,25 @@
+import "@/globals.css";
+import "@/i18n/config";
+import { createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { useState } from "react";
-import { Button } from "../../src/components/ui/Button";
-import { CustomSelect } from "../../src/components/ui/CustomSelect";
-import { DateField } from "../../src/components/ui/DateField";
+import { createRoot } from "react-dom/client";
+import { Button } from "@/components/ui/Button";
+import { CustomSelect } from "@/components/ui/CustomSelect";
+import { DateField } from "@/components/ui/DateField";
 import {
 	Dialog,
-	DialogBody,
 	DialogClose,
 	DialogContent,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 	DialogTrigger,
-} from "../../src/components/ui/Dialog";
-import { ScrollArea } from "../../src/components/ui/ScrollArea";
-import { TextField } from "../../src/components/ui/TextField";
-export function Fixture() {
+} from "@/components/ui/Dialog";
+import { DialogBody } from "@/components/ui/DialogBody";
+import { ScrollArea } from "@/components/ui/ScrollArea";
+import { TextField } from "@/components/ui/TextField";
+
+export function OverlaysFixture() {
 	const [value, setValue] = useState("");
 	const [date, setDate] = useState("");
 	const [name, setName] = useState("");
@@ -88,3 +93,8 @@ export function Fixture() {
 		</div>
 	);
 }
+
+const router = createRouter({
+	routeTree: createRootRoute({ component: OverlaysFixture, notFoundComponent: () => null }),
+});
+createRoot(document.getElementById("root")!).render(<RouterProvider router={router} />);

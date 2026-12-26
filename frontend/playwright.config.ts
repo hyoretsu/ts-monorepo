@@ -15,7 +15,7 @@ export default defineConfig({
 	webServer: {
 		command: "bunx vite --host 127.0.0.1 --port 5189 --strictPort",
 		reuseExistingServer: false,
-		url: "http://127.0.0.1:5189/tests/browser/fixture.html",
+		url: "http://127.0.0.1:5189/tests/browser/fixtures/overlays.html",
 	},
 	workers: 2,
 });
