@@ -19,10 +19,6 @@ export function formatMoney(amount: number, locale = "en-US", currency = "USD"):
 	return getFormatter(locale, currency).format(amount);
 }
 
-export function formatOdd(odd: number): string {
-	return odd.toFixed(2);
-}
-
 export function formatPercent(value: number, locale = "en-US"): string {
 	return new Intl.NumberFormat(locale, {
 		maximumFractionDigits: 1,
