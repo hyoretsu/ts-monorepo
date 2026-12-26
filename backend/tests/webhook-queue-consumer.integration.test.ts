@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { Message } from "@aws-sdk/client-sqs";
 import type { WebhookHandler } from "../src/modules/webhooks/domain/WebhookHandler";
 import { WebhookQueueConsumer } from "../src/modules/webhooks/infra/WebhookQueueConsumer";
@@ -29,13 +29,26 @@ const setup = (handle: WebhookHandler["handle"] = async () => {}) => {
 	};
 	const consumer = new WebhookQueueConsumer(
 		{ delete: async ids => void deleted.push(...ids.map(({ id }) => id)), receive: async () => [] },
-		{ x: handler },
+		{
+			broken: {
+				...handler,
+				verify: () => {
+					throw new Error("missing secret");
+				},
+			},
+			off: { ...handler, enabled: () => false },
+			x: handler,
+		},
 		error => errors.push(error),
 	);
 	return { consumer, deleted, errors, handled };
 };
 
 describe("WebhookQueueConsumer", () => {
+	afterEach(() => {
+		mock.restore();
+	});
+
 	test("handles a valid message and deletes it", async () => {
 		const { consumer, deleted, handled } = setup();
 		expect(await consumer.drain([message("1", envelope())])).toBe(1);
@@ -52,15 +65,34 @@ describe("WebhookQueueConsumer", () => {
 		expect(errors).toHaveLength(2);
 	});
 
-	test("drops what can never succeed without handling it", async () => {
+	test("deletes only malformed messages and keeps every other rejection for the DLQ", async () => {
+		const logged = spyOn(console, "error").mockImplementation(() => undefined);
 		const { consumer, deleted, handled } = setup();
 		await consumer.drain([
-			message("garbage", "not json"),
+			message("garbage", "not json private-body"),
 			message("unknown", envelope("other")),
-			message("forged", envelope("x", "bad")),
+			message("forged", envelope("x", "private-signature")),
+			message("disabled", envelope("off")),
 		]);
 		expect(handled).toEqual([]);
-		expect(deleted.sort()).toEqual(["forged", "garbage", "unknown"]);
+		expect(deleted).toEqual(["garbage"]);
+		const records = logged.mock.calls.map(([line]) => JSON.parse(line as string));
+		expect(
+			records.map(({ action, messageId, reason, source }) => [messageId, reason, action, source]),
+		).toEqual([
+			["garbage", "malformed", "deleted", undefined],
+			["unknown", "unknown_source", "kept", "other"],
+			["forged", "bad_signature", "kept", "x"],
+			["disabled", "disabled_source", "kept", "off"],
+		]);
+		expect(logged.mock.calls.flat().join("\n")).not.toMatch(/private-|a\\*":1|x-sig/);
+	});
+
+	test("a check that throws keeps its message without holding back the batch", async () => {
+		const { consumer, deleted, errors } = setup();
+		await consumer.drain([message("1", envelope("broken")), message("2", envelope())]);
+		expect(deleted).toEqual(["2"]);
+		expect(errors).toHaveLength(1);
 	});
 
 	test("a failure does not hold back the rest of the batch", async () => {

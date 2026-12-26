@@ -30,10 +30,13 @@ export const sqsWebhookQueue = (queueUrl: string, client = new SQSClient({})): W
 	},
 });
 
+type Rejection = "bad_signature" | "disabled_source" | "malformed" | "unknown_source";
+
 /**
- * Drains the edge queue into the same `WebhookHandler`s the API route uses. A message is deleted only after its
- * handler succeeded (or it can never succeed: malformed, unknown source, bad signature); anything else stays in
- * the queue and returns after the visibility timeout, and the queue's redrive policy moves it to the DLQ.
+ * Drains the edge queue into the registered `WebhookHandler`s. The sender already got its 200, so the queue holds the
+ * only copy: a message is deleted only after its handler succeeded, or when it is malformed and can never succeed.
+ * Anything else, including an unknown or disabled source and a failed signature (a deployment or secret mismatch that
+ * can be fixed), returns after the visibility timeout until the queue's redrive policy moves it to the DLQ.
  */
 export class WebhookQueueConsumer {
 	private running = false;
@@ -57,20 +60,40 @@ export class WebhookQueueConsumer {
 		return settled.length;
 	}
 
+	/** Resolves to whether the message can leave the queue. */
 	private async process(message: Message) {
 		const parsed = parseWebhookQueueMessage(message.Body ?? "");
-		if (!parsed) return true;
-		const handler = Object.hasOwn(this.handlers, parsed.source) ? this.handlers[parsed.source] : null;
-		if (!handler?.enabled()) return true;
-		// The Lambda already verified; checking again keeps the queue from becoming an unauthenticated entry point.
-		if (!handler.verify(parsed.body, new Headers(parsed.headers))) return true;
+		if (!parsed) {
+			this.reject(message, "malformed");
+			return true;
+		}
 		try {
+			const handler = Object.hasOwn(this.handlers, parsed.source) ? this.handlers[parsed.source] : null;
+			if (!handler) return this.reject(message, "unknown_source", parsed.source);
+			if (!handler.enabled()) return this.reject(message, "disabled_source", parsed.source);
+			// The Lambda already verified; checking again keeps the queue from becoming an unauthenticated entry point.
+			if (!handler.verify(parsed.body, new Headers(parsed.headers)))
+				return this.reject(message, "bad_signature", parsed.source);
 			await handler.handle(parsed.body);
 			return true;
 		} catch (error) {
 			this.onError(error);
 			return false;
 		}
+	}
+
+	/** Never logs the body, headers or secrets. An error record, because others leave the console while exporting. */
+	private reject(message: Message, reason: Rejection, source?: string) {
+		console.error(
+			JSON.stringify({
+				action: reason === "malformed" ? "deleted" : "kept",
+				messageId: message.MessageId,
+				reason,
+				source: source?.slice(0, 64),
+				type: "webhook_rejected",
+			}),
+		);
+		return false;
 	}
 
 	async run() {
