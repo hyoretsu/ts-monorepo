@@ -23,10 +23,9 @@ Delivery is split by trigger, so each run only contains what applies to it:
 | `prune-caches.yml`       | after each `nightly.yml` run on `main`, manual                                                 | deletes the Actions caches that newer ones replaced ([Build cost](#build-cost-runner-minutes))                                                                      |
 | `fix-ci.yml`             | after a failed `nightly.yml` run on `main`, manual                                             | repeats the jobs that failed before their check ran, and opens a pull request with a fix for the others ([guide](ai-workflows.md))                                  |
 
-Each job family runs in its own reusable workflow, so the run page groups it under one collapsible entry: `build.yml` (Build), `check-types.yml`
-(Type-check), `tests.yml` (Tests) and `native-tests.yml` (Native tests), called by `checks.yml`, and `publish-images.yml` (Build images), called by `nightly.yml`.
-`ci.yml` and `nightly.yml` both call `detect.yml` (what is affected, for which variants) and then `checks.yml` (the checks), whose
-`Passed` job is the verdict of the whole set.
+`ci.yml` and `nightly.yml` both run the `.github/actions/detect` composite action (what is affected, for which variants) and then
+call `checks.yml` (the checks: build, Android build, native tests, script tests, type-check, tests and browser scenarios), whose
+`Passed` job is the verdict of the whole set. `nightly.yml` builds the Docker images directly in its `images` job.
 
 Independent steps inside a job run concurrently: `parallel` for a self-contained group, `background` with `wait`/`wait-all` when a
 chain has to overlap others. Outputs and environment changes of a background step (the SOPS secrets included) exist only after the
@@ -117,7 +116,7 @@ filesystem where only `/tmp` is writable (the web container has no writable path
 
 Every main push runs CI on the affected packages: type-check, build, integration and E2E tests, browser scenarios and script tests.
 The stable workflow runs no tests, it requires that verdict. Backend and frontend are not built a second time by CI there, because
-their image builds compile them. `detect.yml` computes the affected packages once, against the last successful `nightly.yml` run, and
+their image builds compile them. `.github/actions/detect` computes the affected packages once, against the last successful `nightly.yml` run, and
 both CI and the image plan use that result. It installs no dependencies: `scripts/affected-packages.ts` fetches Turbo alone, at the
 version locked in `bun.lock`.
 
@@ -126,7 +125,7 @@ The images build while CI runs and are pushed by digest, without a tag. Only whe
 in the registry. When CI fails, `cancel-images` stops the image builds still running, while every check finishes, so one run shows all
 the failures. Do not prune untagged versions blindly: the per-platform manifests of tagged images are untagged too.
 
-When a check or an image build fails, `report-failures.yml` (called by `ci.yml` and `nightly.yml`) writes a report to the run summary and
+When a check or an image build fails, `.github/actions/report-failures` (run by `ci.yml` and `nightly.yml`) writes a report to the run summary and
 to the `ci-failures` artifact: each failed job, the relevant part of its log and the command that repeats it. The command comes from the
 names of the job and its step (`scripts/testing/ci-failures.ts`), so rename them there too. On `main`, `fix-ci.yml` then
 opens a pull request with a fix, once its credentials exist ([guide](ai-workflows.md#fixing-failed-ci-runs)).
@@ -233,7 +232,7 @@ local plugin `frontend/src-tauri/plugins/site-update`. They are used from the ne
   dropped for the previous one, or for the embedded one, and that build is never tried again on that install. Installing a newer app
   always discards downloaded sites.
 - **Tests:** `cargo test` in `frontend/src-tauri/plugins/site-update/core` (no Tauri or system webview needed; CI runs it through
-  `native-tests.yml` whenever the frontend is affected) and
+  `checks.yml` whenever the frontend is affected) and
   `scripts/tests/site-update.integration.test.ts`.
 
 **Android:** APKs installed from GitHub releases update through the local plugin

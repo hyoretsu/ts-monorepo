@@ -1,6 +1,6 @@
 name: CI
 
-# Pull requests. Main pushes run the same detect.yml and checks.yml from nightly.yml.
+# Pull requests. Main pushes run the same .github/actions/detect and checks.yml from nightly.yml.
 on:
   pull_request:
 
@@ -14,11 +14,24 @@ concurrency:
 
 jobs:
   detect:
-    name: Detect
+    name: Affected packages
+    # Planning only: the 1-vCPU runner costs a third of ubuntu-latest and is plenty here.
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/detect.yml
+    outputs:
+      tasks: ${{ steps.detect.outputs.tasks }}
+      tests: ${{ steps.detect.outputs.tests }}
+      build-packages: ${{ steps.detect.outputs.build-packages }}
+      frontend: ${{ steps.detect.outputs.frontend }}
+      variants: ${{ steps.detect.outputs.variants }}
+    steps:
+      - id: detect
+        uses: ./.github/actions/detect
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
 
   checks:
     name: CI
@@ -34,10 +47,15 @@ jobs:
       variants: ${{ needs.detect.outputs.variants }}
 
   report-failures:
-    name: Failures
+    name: Report failures
     needs: checks
     if: ${{ always() && needs.checks.result == 'failure' }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/report-failures.yml
+    steps:
+      - uses: ./.github/actions/report-failures
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}

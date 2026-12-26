@@ -64,10 +64,8 @@ test("every check that runs in CI can be repeated from the name of its job and s
 				await Bun.file(`${import.meta.dir}/../../.github/workflows/${name}.yml`).text(),
 			) as { jobs: Record<string, { name: string; steps?: { name?: string }[] }> }
 		).jobs;
-	const names = ["build", "check-types", "tests", "native-tests", "publish-images", "checks"];
-	const jobs = (await Promise.all(names.map(workflow))).flatMap(
-		Object.values<{ name: string; steps?: { name?: string }[] }>,
-	);
+	const [checksWorkflow, nightlyWorkflow] = await Promise.all(["checks", "nightly"].map(workflow));
+	const jobs = [...Object.values(checksWorkflow), nightlyWorkflow.images!];
 	const values: Record<string, string> = {
 		"matrix.package": "backend",
 		"matrix.service": "worker",

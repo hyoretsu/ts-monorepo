@@ -1,6 +1,6 @@
 name: Checks
 
-# The checks of the packages detect.yml planned. Called by ci.yml for pull requests and by nightly.yml for every main push
+# The checks of the packages .github/actions/detect planned. Called by ci.yml for pull requests and by nightly.yml for every main push
 # (the same checks gate publishing, so nothing is tested twice).
 on:
   workflow_call:
@@ -29,21 +29,86 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build
-    if: ${{ (inputs.build-packages != '[]') || (github.event_name == 'pull_request' && inputs.frontend == 'true') }}
-    uses: ./.github/workflows/build.yml
-    secrets:
+  # On main the Docker image builds of backend and frontend compile them anyway: building them here too
+  # would only spend the minutes twice.
+  build-packages:
+    name: ${{ matrix.package }} (build)${{ matrix.variant.suffix }}
+    env:
+      VARIANT: ${{ matrix.variant.slug }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-    with:
-      build-packages: ${{ inputs.build-packages }}
-      variants: ${{ inputs.variants }}
-      frontend: ${{ inputs.frontend }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/frontend/src-tauri/target${{ matrix.variant.suffix }}
+    if: inputs.build-packages != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.variants) }}
+        package: ${{ fromJSON(inputs.build-packages) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Build
+        uses: hyoretsu/gh-actions/build@main
+        with:
+          package: ${{ matrix.package }}
+
+  # Pull requests only: on main the nightly app builds in apps.yml are the real Android build.
+  build-android:
+    name: frontend (Android build)${{ matrix.variant.suffix }}
+    env:
+      VARIANT: ${{ matrix.variant.slug }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/frontend/src-tauri/target${{ matrix.variant.suffix }}
+    if: github.event_name == 'pull_request' && inputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.variants) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # Tauri validates the bundle identifier before any beforeBuildCommand runs, so the
+      # variant branding (including its native identifier) must be prepared first.
+      - uses: ./.github/actions/setup-bun
+        with:
+          ignore-scripts: "true"
+
+      - name: Prepare variant branding
+        run: bunx turbo run variant:prepare --filter frontend --env-mode=loose
+
+      - name: Build Android app (debug, unsigned)
+        uses: hyoretsu/gh-actions/tauri-android-build@main
+        with:
+          args: --debug --apk
+
+  # The part of the site updater that decides, verifies, downloads and rolls back has no Tauri dependency, so
+  # its tests need neither the system webview nor the app build.
   native-tests:
-    name: Native tests
+    name: site-update (Rust tests)
     if: inputs.frontend == 'true'
-    uses: ./.github/workflows/native-tests.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CARGO_INCREMENTAL: "0"
+    defaults:
+      run:
+        working-directory: frontend/src-tauri/plugins/site-update/core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          # The version apps.yml builds with.
+          toolchain: "1.95.0"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: frontend/src-tauri/plugins/site-update/core
+      - name: Run tests
+        run: cargo test --locked
 
   # The release, secrets and variant scripts belong to no workspace package, so the affected-package plan never selects them.
   script-tests:
@@ -71,30 +136,94 @@ jobs:
 
   # A job whose matrix is empty fails the whole run instead of being skipped, so each matrix job is guarded.
   check-types:
-    name: Type-check
-    if: ${{ fromJSON(inputs.tasks)['check-types'][0] }}
-    uses: ./.github/workflows/check-types.yml
-    secrets:
+    name: ${{ matrix.package }} (types)${{ matrix.variant.suffix }}
+    env:
+      VARIANT: ${{ matrix.variant.slug }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-    with:
-      variants: ${{ inputs.variants }}
-      tasks: ${{ inputs.tasks }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/frontend/src-tauri/target${{ matrix.variant.suffix }}
+    if: ${{ fromJSON(inputs.tasks)['check-types'][0] }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.variants) }}
+        package: ${{ fromJSON(inputs.tasks)['check-types'] }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Check types
+        uses: hyoretsu/gh-actions/check-types@main
+        with:
+          package: ${{ matrix.package }}
 
   tests:
-    name: Tests
-    if: ${{ (inputs.tests != '[]') || (contains(fromJSON(inputs.tasks)['test:e2e'], 'frontend')) }}
-    uses: ./.github/workflows/tests.yml
-    secrets:
+    name: ${{ matrix.target.package }} (${{ matrix.target.category }} tests)${{ matrix.variant.suffix }}
+    if: inputs.tests != '[]'
+    env:
+      VARIANT: ${{ matrix.variant.slug }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-    with:
-      tests: ${{ inputs.tests }}
-      variants: ${{ inputs.variants }}
-      tasks: ${{ inputs.tasks }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/frontend/src-tauri/target${{ matrix.variant.suffix }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.variants) }}
+        target: ${{ fromJSON(inputs.tests) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup-bun
+        with:
+          install: "false"
+      # setup-bun comes first because it and service-images both download actions/cache, and doing it at the same time can fail.
+      - parallel:
+          - name: Install dependencies
+            run: bun install --frozen-lockfile
+          - name: Prepare service images
+            uses: ./.github/actions/service-images
+      - name: Run tests
+        run: bun scripts/test-runner.ts '${{ matrix.target.package }}' '${{ matrix.target.category }}'
+
+  browser:
+    name: frontend (browser scenarios)${{ matrix.variant.suffix }}
+    env:
+      VARIANT: ${{ matrix.variant.slug }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/frontend/src-tauri/target${{ matrix.variant.suffix }}
+    if: contains(fromJSON(inputs.tasks)['test:e2e'], 'frontend')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(inputs.variants) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - parallel:
+          - uses: ./.github/actions/setup-bun
+          - name: Cache Playwright browsers
+            id: playwright
+            uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+            with:
+              path: ~/.cache/ms-playwright
+              key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - run: bunx playwright install --with-deps chromium
+        if: steps.playwright.outputs.cache-hit != 'true'
+        working-directory: frontend
+      - run: bunx playwright install-deps chromium
+        if: steps.playwright.outputs.cache-hit == 'true'
+        working-directory: frontend
+      - name: Run the browser scenarios
+        run: bun -F frontend test:e2e
+      - name: Run the performance checks
+        run: bun -F frontend performance:test
 
   # One verdict for the whole set. stable.yml looks this job up by name ("CI / Passed") in the commit's nightly run.
   passed:
     name: Passed
-    needs: [build, native-tests, script-tests, check-types, tests]
+    needs: [build-packages, build-android, native-tests, script-tests, check-types, tests, browser]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 5
