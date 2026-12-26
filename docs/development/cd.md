@@ -339,7 +339,7 @@ signed build records its certificate's public fingerprint in the release's `buil
 own key with the latest stable release and the current nightly before building anything. `stable.yml` does it first, before
 tagging. If either channel's key changes, the run fails; the first release has nothing to compare with.
 
-Google Play is part of the same pipeline instead of a separate promotion: the `play` job
+Google Play is part of the same pipeline instead of a separate promotion: the `bundles` job
 runs after the GitHub release, downloads the signed AAB built **by that same run** (so no
 artifact can expire before use), verifies it against the build metadata and uploads it: nightly
 builds to the `beta` track (Google Play's name for open testing), stable builds to `production`. Google Play is assumed to be set up (the job runs on every publishing run with an Android build): configure the GitHub environments

@@ -22,8 +22,8 @@ permissions:
   contents: read
 
 jobs:
-  tests:
-    name: ${{ matrix.target.package }} (${{ matrix.target.category }})${{ matrix.variant.suffix }}
+  suites:
+    name: ${{ matrix.target.package }} (${{ matrix.target.category }} tests)${{ matrix.variant.suffix }}
     if: inputs.tests != '[]'
     env:
       VARIANT: ${{ matrix.variant.slug }}
@@ -66,10 +66,11 @@ jobs:
             docker save -o ~/docker-images.tar postgres:16 redis:7-alpine rabbitmq:4-alpine
           fi
           wait "$install_pid"
-      - run: bun scripts/test-runner.ts '${{ matrix.target.package }}' '${{ matrix.target.category }}'
+      - name: Run tests
+        run: bun scripts/test-runner.ts '${{ matrix.target.package }}' '${{ matrix.target.category }}'
 
   browser:
-    name: frontend (browser)${{ matrix.variant.suffix }}
+    name: frontend (browser scenarios)${{ matrix.variant.suffix }}
     env:
       VARIANT: ${{ matrix.variant.slug }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -96,5 +97,7 @@ jobs:
       - run: bunx playwright install-deps chromium
         if: steps.playwright.outputs.cache-hit == 'true'
         working-directory: frontend
-      - run: bun -F frontend test:e2e
-      - run: bun -F frontend performance:test
+      - name: Run the browser scenarios
+        run: bun -F frontend test:e2e
+      - name: Run the performance checks
+        run: bun -F frontend performance:test

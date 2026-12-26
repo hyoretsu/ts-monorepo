@@ -19,8 +19,8 @@ permissions:
   contents: read
 
 jobs:
-  check-types:
-    name: ${{ matrix.package }}${{ matrix.variant.suffix }}
+  packages:
+    name: ${{ matrix.package }} (types)${{ matrix.variant.suffix }}
     env:
       VARIANT: ${{ matrix.variant.slug }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
