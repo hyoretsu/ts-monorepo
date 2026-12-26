@@ -10,14 +10,14 @@ What sets it apart is the behaviour around the stack: what happens when a broker
 
 If you only look at six things:
 
-| What                                                                                                    | Why it is worth a look                                                          |
-| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [Releases promote tested images](#a-release-is-a-promotion-not-a-rebuild)                               | The container you release is the one CI tested, not a rebuild of it.            |
-| [Android apps update themselves outside Play](#android-self-updates-that-wait-for-the-user-to-leave)    | Installs wait until the app is in the background, so nobody is interrupted.     |
-| [Transactional outbox and receipts](#events-that-cannot-be-lost-between-commit-and-publish)             | Events survive crashes, and redelivery does not repeat database effects.        |
-| [Tracing added at compile time](#function-level-tracing-without-touching-application-code)              | Function-level spans with no tracing code in the application.                   |
-| [A dev stack that expects to be compromised](#a-dev-stack-that-assumes-the-dev-server-gets-compromised) | A hole in the dev server does not hand over your repository or backend secrets. |
-| [One rule set for every coding agent](#one-rule-set-for-every-coding-agent)                             | Claude Code and Codex share instructions, skills and guardrails.                |
+| What                                                                                                    | Why it is worth a look                                                                              |
+| ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| [Releases promote tested images](#a-release-is-a-promotion-not-a-rebuild)                               | The container you release is the one CI tested, not a rebuild of it.                                |
+| [Android apps update themselves outside Play](#android-self-updates-that-wait-for-the-user-to-leave)    | Installs wait until the app is in the background, so nobody is interrupted.                         |
+| [Transactional outbox and receipts](#events-that-cannot-be-lost-between-commit-and-publish)             | Events survive crashes, and redelivery does not repeat database effects.                            |
+| [Tracing added at compile time](#function-level-tracing-without-touching-application-code)              | Function-level spans with no tracing code in the application.                                       |
+| [A dev stack that expects to be compromised](#a-dev-stack-that-assumes-the-dev-server-gets-compromised) | A hole in the dev server cannot rewrite your repository, and backend secrets are kept away from it. |
+| [One rule set for every coding agent](#one-rule-set-for-every-coding-agent)                             | Claude Code and Codex share instructions, skills and guardrails.                                    |
 
 ## Releases and delivery
 
@@ -255,8 +255,8 @@ Inputs update locally at once and notify their parent after a short delay. Forms
 
 `bun run dev:up` runs services as an unprivileged user with a read-only filesystem and no capabilities. Each container sees only the source it needs, and never `.git`, CI files or infrastructure. Secrets are decrypted on the host and split per service.
 
-- **Why it helps:** a compromised frontend cannot plant a git hook or read backend secrets.
-- **Limits:** development only; the production images do not have equivalent hardening. It expects Podman, an external `proxy` network and a label-based Caddy proxy.
+- **Why it helps:** a compromised frontend cannot plant a git hook, and is not given the backend's secrets.
+- **Limits:** the frontend container can read everything in `packages/`, so delete any plaintext `packages/sql/.env` before using this stack. Development only; the production images do not have equivalent hardening. It expects Podman, an external `proxy` network and a label-based Caddy proxy.
 - **Source:** [`compose.yaml`](compose.yaml), [`dev-up.ts`](scripts/dev-up.ts), [guide](docs/development/dev-stack.md)
 
 ### Dev containers that recover and migrate themselves
@@ -367,7 +367,7 @@ bun run dev
 > [!WARNING]
 > `migrate:deploy` currently fails on an empty database with `MIGRATION.PATH_UNREACHABLE`. The last Prisma upgrade changed the generated contract, and no committed migration leads to it yet. The test runner applies the same migrations, so it is affected too.
 
-The API runs on port 3333 and the web app on port 5173. A warning about a missing SOPS key is expected if you have not set one up.
+The API runs on port 3333 and the web app on port 5173. A warning about a missing SOPS key is expected if you have not set one up. If you later switch to `bun run dev:up`, delete these plaintext `.env` files first: its frontend container can read `packages/sql/.env`.
 
 To run the integration and end-to-end tests, use Docker with a local socket:
 
