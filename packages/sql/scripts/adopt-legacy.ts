@@ -1,7 +1,12 @@
 import { resolve } from "node:path";
 import { Client } from "pg";
+import { signedHash } from "../src/migrate";
 
 const workspace = resolve(import.meta.dir, "..");
+/** The migration whose contract is the schema the historical Prisma 7 SQL (`src/migrations`) creates. */
+const legacyMigration = "20261101T2042_preserve_legacy_storage";
+const legacyContract = async (): Promise<string> =>
+	(await Bun.file(resolve(workspace, "migrations/app", legacyMigration, "migration.json")).json()).to;
 
 /** Deliberately no operator/shared-database mode. Authorization for that is a separate procedure. */
 export function assertDisposableLegacyDatabase(url: string, namespace: string | undefined) {
@@ -70,18 +75,13 @@ export async function adoptLegacy(url: string, namespace: string | undefined) {
 			return JSON.stringify(rows);
 		};
 		const before = await snapshot();
-		// Full verification intentionally fails for unsigned Prisma 7 databases. Only
-		// schema-only verification can authorize adoption; marker failure alone cannot.
-		const current = await prismaCommand(url, ["db", "verify"]);
-		const schema = await prismaCommand(url, ["db", "verify", "--schema-only"]);
-		if (schema.code !== 0) throw new Error(`Legacy schema verification failed: ${schema.output}`);
-		if (before !== (await snapshot())) throw new Error("Legacy data changed during verification");
-		if (current.code !== 0) {
-			const signed = await prismaCommand(url, ["db", "sign"]);
-			if (signed.code !== 0) throw new Error(`Legacy signing failed: ${signed.output}`);
-		}
-		const verified = await prismaCommand(url, ["db", "verify"]);
-		if (verified.code !== 0) throw new Error(`Adopted database verification failed: ${verified.output}`);
+		// Signing an older contract again would hide the migrations applied since.
+		const signed = await signedHash(url);
+		if (signed && signed !== (await legacyContract()))
+			throw new Error("Database already migrated past the legacy contract");
+		// `db sign` verifies the live schema against that contract first and signs nothing on a mismatch.
+		const result = await prismaCommand(url, ["db", "sign", "--no-advance-ref", legacyMigration]);
+		if (result.code !== 0) throw new Error(`Legacy schema verification failed: ${result.output}`);
 		if (before !== (await snapshot())) throw new Error("Legacy adoption changed application data");
 	} finally {
 		await db.end();

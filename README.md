@@ -264,7 +264,7 @@ Inputs update locally at once and notify their parent after a short delay. Forms
 `bun run dev:up` runs services as an unprivileged user with a read-only filesystem and no capabilities. Each container sees only the source it needs, and never `.git`, CI files or infrastructure. Secrets are decrypted on the host and split per service.
 
 - **Why it helps:** a compromised frontend cannot plant a git hook, and is not given the backend's secrets.
-- **Limits:** the frontend container can read everything in `packages/`, so delete any plaintext `packages/sql/.env` before using this stack. Development only; the production images do not have equivalent hardening. It expects Podman, an external `proxy` network and a label-based Caddy proxy.
+- **Limits:** development only; the production images do not have equivalent hardening. It expects Podman, an external `proxy` network and a label-based Caddy proxy.
 - **Source:** [`compose.yaml`](compose.yaml), [`dev-up.ts`](scripts/dev-up.ts), [guide](docs/development/dev-stack.md)
 
 ### Dev containers that recover and migrate themselves
@@ -372,10 +372,7 @@ bun -F sql migrate:deploy
 bun run dev
 ```
 
-> [!WARNING]
-> `migrate:deploy` currently fails on an empty database with `MIGRATION.PATH_UNREACHABLE`. The last Prisma upgrade changed the generated contract, and no committed migration leads to it yet. The test runner applies the same migrations, so it is affected too.
-
-The API runs on port 3333 and the web app on port 5173. A warning about a missing SOPS key is expected if you have not set one up. If you later switch to `bun run dev:up`, delete these plaintext `.env` files first: its frontend container can read `packages/sql/.env`.
+The API runs on port 3333 and the web app on port 5173. A warning about a missing SOPS key is expected if you have not set one up.
 
 To run the integration and end-to-end tests, use Docker with a local socket:
 
@@ -391,7 +388,6 @@ bun run test
 - **Replace the owner-specific values:** SOPS recipients, `CODEOWNERS`, `GRAFANA_URL`, the Argo CD repository URL and the hostnames in `compose.yaml`.
 - **Fill in the CI settings:** `VITE_API_URL` and `VITE_APP_URL` are empty in `.github/vars`, so app builds fail until you set them for both environments.
 - **Set your own auth secret:** `BETTER_AUTH_SECRETS` falls back to a public development value if it is missing.
-- **Add the missing database migration:** see the warning in the [quick start](#quick-start).
 - **Connect the web app's runtime configuration:** the deployments provide `/config.js`, but the page does not load it yet. The production web image therefore has no API URL.
 - **Review the external CI actions:** some workflows use `hyoretsu/gh-actions` at `@main`.
 - **Expect scaffolding in places:** permissions, storage and database seeding are starting points, and the cloud and Kubernetes setup needs your own accounts.

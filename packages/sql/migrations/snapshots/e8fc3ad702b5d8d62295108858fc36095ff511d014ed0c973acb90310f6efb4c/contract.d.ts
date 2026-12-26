@@ -21,10 +21,10 @@ import type {
 } from "@prisma/orm-postgres/target/codec-types";
 import type { QueryOperationTypes as PgTargetQueryOps } from "@prisma/orm-postgres/target/operation-types";
 
-export type StorageHash = StorageHashBase<"1da91092a203e4f71aef8e3ed8f69b31021ed4a221ad158eb0b9a3e948350ca6">;
+export type StorageHash = StorageHashBase<"e8fc3ad702b5d8d62295108858fc36095ff511d014ed0c973acb90310f6efb4c">;
 export type ExecutionHash =
-	ExecutionHashBase<"2d38c359df3fe80bb1b9428fd46db3c03b50cd43e3b07ea52a927597feed16df">;
-export type ProfileHash = ProfileHashBase<"3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2">;
+	ExecutionHashBase<"20a71364ff296aace951a8573d986f38005cfc8d660a537bc56d3d7f9a062448">;
+export type ProfileHash = ProfileHashBase<"16d150e74372e3cf7b4a7f9529b3d447f58d14ff782342b443a20ac064fa1432">;
 
 export type CodecTypes = PgTypes;
 export type LaneCodecTypes = CodecTypes;
@@ -649,8 +649,8 @@ type ContractBase = Omit<
 									readonly many: false;
 								};
 								readonly payload: {
-									readonly dataType: "pg/json";
-									readonly codecId: "pg/json@1";
+									readonly dataType: "pg/jsonb";
+									readonly codecId: "pg/jsonb@1";
 									readonly nullable: false;
 									readonly many: false;
 								};
@@ -775,8 +775,13 @@ type ContractBase = Omit<
 								};
 							};
 							primaryKey: { readonly columns: readonly ["id"] };
-							uniques: readonly [{ readonly columns: readonly ["token"] }];
+							uniques: readonly [];
 							indexes: readonly [
+								{
+									readonly name: "session_token_key";
+									readonly columns: readonly ["token"];
+									readonly unique: true;
+								},
 								{
 									readonly name: "session_userId_idx";
 									readonly columns: readonly ["userId"];
@@ -864,8 +869,14 @@ type ContractBase = Omit<
 								};
 							};
 							primaryKey: { readonly columns: readonly ["id"] };
-							uniques: readonly [{ readonly columns: readonly ["email"] }];
-							indexes: readonly [];
+							uniques: readonly [];
+							indexes: readonly [
+								{
+									readonly name: "user_email_key";
+									readonly columns: readonly ["email"];
+									readonly unique: true;
+								},
+							];
 							foreignKeys: readonly [];
 						};
 						readonly Variant: {
@@ -960,8 +971,8 @@ type ContractBase = Omit<
 									readonly many: false;
 								};
 								readonly themeColors: {
-									readonly dataType: "pg/json";
-									readonly codecId: "pg/json@1";
+									readonly dataType: "pg/jsonb";
+									readonly codecId: "pg/jsonb@1";
 									readonly nullable: true;
 									readonly many: false;
 								};
@@ -974,8 +985,14 @@ type ContractBase = Omit<
 								};
 							};
 							primaryKey: { readonly columns: readonly ["id"] };
-							uniques: readonly [{ readonly columns: readonly ["slug"] }];
-							indexes: readonly [];
+							uniques: readonly [];
+							indexes: readonly [
+								{
+									readonly name: "Variant_slug_key";
+									readonly columns: readonly ["slug"];
+									readonly unique: true;
+								},
+							];
 							foreignKeys: readonly [];
 						};
 						readonly verification: {
@@ -1257,7 +1274,7 @@ type ContractBase = Omit<
 							};
 							readonly payload: {
 								readonly nullable: false;
-								readonly type: { readonly kind: "scalar"; readonly codecId: "pg/json@1" };
+								readonly type: { readonly kind: "scalar"; readonly codecId: "pg/jsonb@1" };
 							};
 							readonly publishedAt: {
 								readonly nullable: true;
@@ -1546,7 +1563,7 @@ type ContractBase = Omit<
 							};
 							readonly themeColors: {
 								readonly nullable: true;
-								readonly type: { readonly kind: "scalar"; readonly codecId: "pg/json@1" };
+								readonly type: { readonly kind: "scalar"; readonly codecId: "pg/jsonb@1" };
 							};
 							readonly updatedAt: {
 								readonly nullable: false;
@@ -1638,33 +1655,23 @@ type ContractBase = Omit<
 			};
 		};
 	};
-	readonly capabilities: {
-		readonly postgres: {
-			readonly distinctOn: true;
-			readonly forKeyShare: true;
-			readonly forNoKeyUpdate: true;
-			readonly jsonAgg: true;
-			readonly lateral: true;
-			readonly limit: true;
-			readonly orderBy: true;
-			readonly returning: true;
-		};
-		readonly sql: {
-			readonly checkConstraint: true;
-			readonly defaultInInsert: true;
-			readonly enums: true;
-			readonly forShare: true;
-			readonly forUpdate: true;
-			readonly insertOnConflictSkip: true;
-			readonly insertOnConflictWithoutTarget: true;
-			readonly lateral: true;
-			readonly lockNowait: true;
-			readonly lockOf: true;
-			readonly lockSkipLocked: true;
-			readonly returning: true;
-			readonly scalarList: true;
-		};
-	};
+	readonly requiredCapabilities: readonly (
+		| "db.checkConstraint"
+		| "db.defaultInInsert"
+		| "db.distinctOn"
+		| "db.forKeyShare"
+		| "db.forNoKeyUpdate"
+		| "db.forShare"
+		| "db.forUpdate"
+		| "db.insertOnConflictSkip"
+		| "db.insertOnConflictWithoutTarget"
+		| "db.lateral"
+		| "db.lockNowait"
+		| "db.lockOf"
+		| "db.lockSkipLocked"
+		| "db.returning"
+		| "db.scalarList"
+	)[];
 	readonly extensions: {};
 	readonly execution: {
 		readonly executionHash: ExecutionHash;

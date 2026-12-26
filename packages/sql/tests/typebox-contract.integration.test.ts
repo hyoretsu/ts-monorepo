@@ -18,6 +18,9 @@ const legacyScalars = {
 	String: () => t.String(),
 };
 
+/** Columns added after the legacy schemas were frozen. */
+const addedSinceLegacy: Record<string, string[]> = { OutboxEvent: ["telemetryContext"] };
+
 test("real Prisma 8 emission preserves legacy Prismabox Plain validation", async () => {
 	const contractPath = resolve(root, "out/prisma/contract.json");
 	// Emission must run first; do not substitute a fabricated contract fixture.
@@ -40,6 +43,11 @@ test("real Prisma 8 emission preserves legacy Prismabox Plain validation", async
 			const generated = await import(resolve(output, `${name}Plain.ts`));
 			const expected = t.Object(properties, { additionalProperties: true });
 			const actual = JSON.parse(JSON.stringify(generated[`${name}Plain`]));
+			for (const field of addedSinceLegacy[name] ?? []) {
+				expect(actual.properties).toHaveProperty(field);
+				delete actual.properties[field];
+				actual.required = actual.required.filter((required: string) => required !== field);
+			}
 			actual.required.sort();
 			expected.required?.sort();
 			expect(actual).toEqual(JSON.parse(JSON.stringify(expected)));

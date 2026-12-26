@@ -4,6 +4,8 @@ import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Client } from "pg";
 import { adoptLegacy, assertDisposableLegacyDatabase, prismaCommand } from "../scripts/adopt-legacy";
+import legacyHashes from "../src/legacy-hashes.json";
+import { migrate } from "../src/migrate";
 
 test("fresh native migrations create the infrastructure schema and valid signature", async () => {
 	const url = process.env.DATABASE_URL;
@@ -16,6 +18,34 @@ test("fresh native migrations create the infrastructure schema and valid signatu
 			expect(result.rows.map(row => row.tablename)).toContain(name);
 		expect((await prismaCommand(url, ["db", "verify"])).code).toBe(0);
 	} finally {
+		await db.end();
+	}
+}, 120000);
+
+test("a database signed by an older release candidate is signed again once and keeps its data", async () => {
+	const url = process.env.DATABASE_URL;
+	if (!url || !process.env.TEMPLATE_DISPOSABLE_TEST_RUN) throw new Error("Use the disposable E2E runner");
+	const db = new Client({ connectionString: url });
+	await db.connect();
+	const signature = async () =>
+		(await db.query(`SELECT core_hash FROM prisma.signatures WHERE space='app'`)).rows[0].core_hash;
+	try {
+		const current = await signature();
+		const [legacy] = Object.entries(legacyHashes).find(([, hash]) => hash === current)!;
+		await db.query(
+			`INSERT INTO "Variant" (id, slug, name, "updatedAt") VALUES ('signed-before', 'signed-before', 'Kept', NOW())`,
+		);
+		await db.query(`UPDATE prisma.signatures SET core_hash=$1 WHERE space='app'`, [legacy]);
+		await migrate(url);
+		expect(await signature()).toBe(current);
+		await migrate(url);
+		expect(await signature()).toBe(current);
+		expect((await db.query(`SELECT name FROM "Variant" WHERE id='signed-before'`)).rows).toEqual([
+			{ name: "Kept" },
+		]);
+		expect((await prismaCommand(url, ["db", "verify"])).code).toBe(0);
+	} finally {
+		await db.query(`DELETE FROM "Variant" WHERE id='signed-before'`);
 		await db.end();
 	}
 }, 120000);
@@ -86,18 +116,23 @@ test("historical SQL adoption preserves data and physical names, repeats safely,
 		const original = await snapshot();
 		await db.query(`ALTER TABLE "Variant" RENAME COLUMN "themeColors" TO "unexpected_description"`);
 		await expect(adoptLegacy(target.href, namespace)).rejects.toThrow("schema verification failed");
-		expect((await prismaCommand(target.href, ["db", "verify", "--marker-only"])).code).not.toBe(0);
+		expect((await prismaCommand(target.href, ["db", "verify", "--signature-only"])).code).not.toBe(0);
 		await db.query(`ALTER TABLE "Variant" RENAME COLUMN "unexpected_description" TO "themeColors"`);
 		expect((await prismaCommand(target.href, ["db", "verify"])).code).not.toBe(0);
-		const compatibility = await prismaCommand(target.href, ["db", "verify", "--schema-only"]);
-		if (compatibility.code !== 0) throw new Error(compatibility.output);
 		await adoptLegacy(target.href, namespace);
 		expect(await snapshot()).toBe(original);
 		await adoptLegacy(target.href, namespace);
 		expect(await snapshot()).toBe(original);
 		await db.query(`ALTER TABLE "Variant" DROP COLUMN "themeColors"`);
-		expect((await prismaCommand(target.href, ["db", "verify", "--schema-only"])).code).not.toBe(0);
 		await expect(adoptLegacy(target.href, namespace)).rejects.toThrow("schema verification failed");
+		await db.query(`ALTER TABLE "Variant" ADD COLUMN "themeColors" JSONB`);
+		// From there the database follows the native graph like any other.
+		await migrate(target.href);
+		expect((await prismaCommand(target.href, ["db", "verify"])).code).toBe(0);
+		expect((await db.query(`SELECT name FROM "user" WHERE id='legacy-user'`)).rows).toEqual([
+			{ name: "Before adoption" },
+		]);
+		await expect(adoptLegacy(target.href, namespace)).rejects.toThrow("already migrated");
 	} finally {
 		await db?.end();
 		if (created) await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`);

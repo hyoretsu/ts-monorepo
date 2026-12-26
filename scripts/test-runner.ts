@@ -162,11 +162,15 @@ try {
 		SERVICE_NAMESPACE: namespace,
 		TEMPLATE_DISPOSABLE_TEST_RUN: namespace,
 	});
-	await command(
-		["bun", "x", "--no-install", "prisma", "db", "migrate", "--to", "@contract"],
-		env,
-		resolve(root, "packages/sql"),
-	);
+	const sql = resolve(root, "packages/sql");
+	// The generated contract is what migrations and tests read; a fresh checkout does not have it.
+	await command(["bun", "run", "export"], env, sql);
+	if (target === "sql" && category === "integration") {
+		// One scenario follows the contract through the exported OpenAPI document and the generated SDK.
+		await command(["bun", "run", "export"], env, resolve(root, "backend"));
+		await command(["bun", "run", "generate"], env, resolve(root, "frontend"));
+	}
+	await command(["bun", "run", "migrate:deploy"], env, sql);
 	const directory = target === "backend" ? "backend/tests" : "packages/sql/tests";
 	const paths = await Array.fromAsync(
 		new Bun.Glob(`**/*.${category}.test.ts`).scan({ absolute: true, cwd: resolve(root, directory) }),

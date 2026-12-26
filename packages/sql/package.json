@@ -10,8 +10,9 @@
 		"check-types": "bun check",
 		"export": "prisma contract emit && bun scripts/generate-typebox.ts out/prisma/contract.json out/typebox",
 		"migrate": "prisma migration plan",
-		"migrate:deploy": "prisma db migrate --to @contract",
-		"migrate:dev": "bun run export && prisma migration plan && prisma db migrate --to @contract",
+		"migrate:deploy": "bun src/migrate.ts",
+		"migrate:dev": "bun run export && prisma migration plan && bun run migrate:deploy",
+		"migration:check": "prisma migration check",
 		"seed": "bun src/seed/index.ts",
 		"test:integration": "bun ../../scripts/test-runner.ts sql integration",
 		"test:e2e": "bun ../../scripts/test-runner.ts sql e2e"

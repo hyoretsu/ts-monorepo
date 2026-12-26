@@ -35,8 +35,8 @@ test("actual exported OpenAPI and Kubb SDK preserve typed Variant payloads", asy
 	const sdk = await Bun.file(
 		resolve(root, "frontend/src/lib/api/generated/api/types/PostVariants.ts"),
 	).text();
-	expect(sdk).toContain("export type PostVariants200 = {");
+	expect(sdk).toContain("export type PostVariantsStatus200 = {");
 	expect(sdk).toContain("id: string;");
 	expect(sdk).toContain("createdAt: string;");
-	expect(sdk).not.toMatch(/export type PostVariants(?:200|MutationRequest) = any/);
+	expect(sdk).not.toMatch(/export type PostVariants(?:Status200|BodyJson) = any/);
 });

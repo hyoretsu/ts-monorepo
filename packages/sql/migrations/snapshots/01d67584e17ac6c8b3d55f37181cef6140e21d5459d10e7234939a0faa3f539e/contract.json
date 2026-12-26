@@ -4,33 +4,6 @@
 		"regenerate": "To regenerate, run: prisma contract emit",
 		"warning": "⚠️  GENERATED FILE - DO NOT EDIT"
 	},
-	"capabilities": {
-		"postgres": {
-			"distinctOn": true,
-			"forKeyShare": true,
-			"forNoKeyUpdate": true,
-			"jsonAgg": true,
-			"lateral": true,
-			"limit": true,
-			"orderBy": true,
-			"returning": true
-		},
-		"sql": {
-			"checkConstraint": true,
-			"defaultInInsert": true,
-			"enums": true,
-			"forShare": true,
-			"forUpdate": true,
-			"insertOnConflictSkip": true,
-			"insertOnConflictWithoutTarget": true,
-			"lateral": true,
-			"lockNowait": true,
-			"lockOf": true,
-			"lockSkipLocked": true,
-			"returning": true,
-			"scalarList": true
-		}
-	},
 	"domain": {
 		"namespaces": {
 			"public": {
@@ -209,7 +182,7 @@
 							},
 							"payload": {
 								"nullable": false,
-								"type": { "codecId": "pg/jsonb@1", "kind": "scalar" }
+								"type": { "codecId": "pg/json@1", "kind": "scalar" }
 							},
 							"publishedAt": {
 								"nullable": true,
@@ -471,7 +444,7 @@
 							},
 							"themeColors": {
 								"nullable": true,
-								"type": { "codecId": "pg/jsonb@1", "kind": "scalar" }
+								"type": { "codecId": "pg/json@1", "kind": "scalar" }
 							},
 							"updatedAt": {
 								"nullable": false,
@@ -561,7 +534,7 @@
 		}
 	},
 	"execution": {
-		"executionHash": "2d38c359df3fe80bb1b9428fd46db3c03b50cd43e3b07ea52a927597feed16df",
+		"executionHash": "20a71364ff296aace951a8573d986f38005cfc8d660a537bc56d3d7f9a062448",
 		"mutations": {
 			"defaults": [
 				{
@@ -605,8 +578,26 @@
 		}
 	},
 	"extensions": {},
+	"formatVersion": 1,
 	"meta": {},
-	"profileHash": "3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2",
+	"profileHash": "16d150e74372e3cf7b4a7f9529b3d447f58d14ff782342b443a20ac064fa1432",
+	"requiredCapabilities": [
+		"db.checkConstraint",
+		"db.defaultInInsert",
+		"db.distinctOn",
+		"db.forKeyShare",
+		"db.forNoKeyUpdate",
+		"db.forShare",
+		"db.forUpdate",
+		"db.insertOnConflictSkip",
+		"db.insertOnConflictWithoutTarget",
+		"db.lateral",
+		"db.lockNowait",
+		"db.lockOf",
+		"db.lockSkipLocked",
+		"db.returning",
+		"db.scalarList"
+	],
 	"roots": {
 		"account": { "model": "Account", "namespace": "public" },
 		"Example": { "model": "Example", "namespace": "public" },
@@ -617,7 +608,6 @@
 		"Variant": { "model": "Variant", "namespace": "public" },
 		"verification": { "model": "Verification", "namespace": "public" }
 	},
-	"schemaVersion": "1",
 	"storage": {
 		"namespaces": {
 			"public": {
@@ -701,7 +691,12 @@
 								}
 							],
 							"indexes": [
-								{ "columns": ["userId"], "name": "account_userId_idx", "unique": false }
+								{
+									"columns": ["userId"],
+									"name": "account_userId_idx_a489d58a",
+									"prefix": "account_userId_idx",
+									"unique": false
+								}
 							],
 							"primaryKey": { "columns": ["id"] },
 							"uniques": []
@@ -729,7 +724,8 @@
 							"indexes": [
 								{
 									"columns": ["userId", "createdAt", "id"],
-									"name": "Example_userId_createdAt_id_idx",
+									"name": "Example_userId_createdAt_id_idx_786b3fe4",
+									"prefix": "Example_userId_createdAt_id_idx",
 									"unique": false
 								}
 							],
@@ -770,8 +766,8 @@
 									"typeParams": { "precision": 3 }
 								},
 								"payload": {
-									"codecId": "pg/jsonb@1",
-									"dataType": "pg/jsonb",
+									"codecId": "pg/json@1",
+									"dataType": "pg/json",
 									"nullable": false
 								},
 								"publishedAt": {
@@ -787,7 +783,8 @@
 							"indexes": [
 								{
 									"columns": ["publishedAt", "availableAt", "leaseUntil"],
-									"name": "OutboxEvent_publishedAt_availableAt_leaseUntil_idx",
+									"name": "OutboxEvent_publishedAt_availableAt_leaseUntil_idx_04a24fcf",
+									"prefix": "OutboxEvent_publishedAt_availableAt_leaseUntil_idx",
 									"unique": false
 								}
 							],
@@ -871,11 +868,15 @@
 								}
 							],
 							"indexes": [
-								{ "columns": ["token"], "name": "session_token_key", "unique": true },
-								{ "columns": ["userId"], "name": "session_userId_idx", "unique": false }
+								{
+									"columns": ["userId"],
+									"name": "session_userId_idx_a489d58a",
+									"prefix": "session_userId_idx",
+									"unique": false
+								}
 							],
 							"primaryKey": { "columns": ["id"] },
-							"uniques": []
+							"uniques": [{ "columns": ["token"] }]
 						},
 						"user": {
 							"columns": {
@@ -910,21 +911,11 @@
 								}
 							},
 							"foreignKeys": [],
-							"indexes": [{ "columns": ["email"], "name": "user_email_key", "unique": true }],
+							"indexes": [],
 							"primaryKey": { "columns": ["id"] },
-							"uniques": []
+							"uniques": [{ "columns": ["email"] }]
 						},
 						"Variant": {
-							"checks": [
-								{
-									"expression": "(slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text)",
-									"name": "Variant_slug_check"
-								},
-								{
-									"expression": "(\"defaultTheme\" = ANY (ARRAY['light'::text, 'dark'::text, 'system'::text]))",
-									"name": "Variant_theme_check"
-								}
-							],
 							"columns": {
 								"allowThemeToggle": {
 									"codecId": "pg/bool@1",
@@ -983,8 +974,8 @@
 								},
 								"slug": { "codecId": "pg/text@1", "dataType": "pg/text", "nullable": false },
 								"themeColors": {
-									"codecId": "pg/jsonb@1",
-									"dataType": "pg/jsonb",
+									"codecId": "pg/json@1",
+									"dataType": "pg/json",
 									"nullable": true
 								},
 								"updatedAt": {
@@ -995,9 +986,9 @@
 								}
 							},
 							"foreignKeys": [],
-							"indexes": [{ "columns": ["slug"], "name": "Variant_slug_key", "unique": true }],
+							"indexes": [],
 							"primaryKey": { "columns": ["id"] },
-							"uniques": []
+							"uniques": [{ "columns": ["slug"] }]
 						},
 						"verification": {
 							"columns": {
@@ -1032,7 +1023,8 @@
 							"indexes": [
 								{
 									"columns": ["identifier"],
-									"name": "verification_identifier_idx",
+									"name": "verification_identifier_idx_79a0dbb3",
+									"prefix": "verification_identifier_idx",
 									"unique": false
 								}
 							],
@@ -1045,7 +1037,7 @@
 				"kind": "postgres-schema"
 			}
 		},
-		"storageHash": "d6e727b807a45016059ef09bb92918f9986c920eb3a8129356a33252204ef6b5"
+		"storageHash": "01d67584e17ac6c8b3d55f37181cef6140e21d5459d10e7234939a0faa3f539e"
 	},
 	"target": "postgres",
 	"targetFamily": "sql"

@@ -21,10 +21,10 @@ import type {
 } from "@prisma/orm-postgres/target/codec-types";
 import type { QueryOperationTypes as PgTargetQueryOps } from "@prisma/orm-postgres/target/operation-types";
 
-export type StorageHash = StorageHashBase<"e5373342848d151f564158ec07a7db3fc1f3d5b82fd5eb764b31518bce48c2a3">;
+export type StorageHash = StorageHashBase<"1bbe738d1b346b4b364b0b265e2a280940dee2ec3b48fe40cfddf8109bd07fd5">;
 export type ExecutionHash =
-	ExecutionHashBase<"2d38c359df3fe80bb1b9428fd46db3c03b50cd43e3b07ea52a927597feed16df">;
-export type ProfileHash = ProfileHashBase<"3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2">;
+	ExecutionHashBase<"20a71364ff296aace951a8573d986f38005cfc8d660a537bc56d3d7f9a062448">;
+export type ProfileHash = ProfileHashBase<"16d150e74372e3cf7b4a7f9529b3d447f58d14ff782342b443a20ac064fa1432">;
 
 export type CodecTypes = PgTypes;
 export type LaneCodecTypes = CodecTypes;
@@ -529,8 +529,7 @@ type ContractBase = Omit<
 							uniques: readonly [];
 							indexes: readonly [
 								{
-									readonly name: "account_userId_idx_a489d58a";
-									readonly prefix: "account_userId_idx";
+									readonly name: "account_userId_idx";
 									readonly columns: readonly ["userId"];
 									readonly unique: false;
 								},
@@ -593,8 +592,7 @@ type ContractBase = Omit<
 							uniques: readonly [];
 							indexes: readonly [
 								{
-									readonly name: "Example_userId_createdAt_id_idx_786b3fe4";
-									readonly prefix: "Example_userId_createdAt_id_idx";
+									readonly name: "Example_userId_createdAt_id_idx";
 									readonly columns: readonly ["userId", "createdAt", "id"];
 									readonly unique: false;
 								},
@@ -680,8 +678,7 @@ type ContractBase = Omit<
 							uniques: readonly [];
 							indexes: readonly [
 								{
-									readonly name: "OutboxEvent_publishedAt_availableAt_leaseUntil_idx_04a24fcf";
-									readonly prefix: "OutboxEvent_publishedAt_availableAt_leaseUntil_idx";
+									readonly name: "OutboxEvent_publishedAt_availableAt_leaseUntil_idx";
 									readonly columns: readonly ["publishedAt", "availableAt", "leaseUntil"];
 									readonly unique: false;
 								},
@@ -781,8 +778,7 @@ type ContractBase = Omit<
 							uniques: readonly [{ readonly columns: readonly ["token"] }];
 							indexes: readonly [
 								{
-									readonly name: "session_userId_idx_a489d58a";
-									readonly prefix: "session_userId_idx";
+									readonly name: "session_userId_idx";
 									readonly columns: readonly ["userId"];
 									readonly unique: false;
 								},
@@ -1032,8 +1028,7 @@ type ContractBase = Omit<
 							uniques: readonly [];
 							indexes: readonly [
 								{
-									readonly name: "verification_identifier_idx_79a0dbb3";
-									readonly prefix: "verification_identifier_idx";
+									readonly name: "verification_identifier_idx";
 									readonly columns: readonly ["identifier"];
 									readonly unique: false;
 								},
@@ -1643,33 +1638,23 @@ type ContractBase = Omit<
 			};
 		};
 	};
-	readonly capabilities: {
-		readonly postgres: {
-			readonly distinctOn: true;
-			readonly forKeyShare: true;
-			readonly forNoKeyUpdate: true;
-			readonly jsonAgg: true;
-			readonly lateral: true;
-			readonly limit: true;
-			readonly orderBy: true;
-			readonly returning: true;
-		};
-		readonly sql: {
-			readonly checkConstraint: true;
-			readonly defaultInInsert: true;
-			readonly enums: true;
-			readonly forShare: true;
-			readonly forUpdate: true;
-			readonly insertOnConflictSkip: true;
-			readonly insertOnConflictWithoutTarget: true;
-			readonly lateral: true;
-			readonly lockNowait: true;
-			readonly lockOf: true;
-			readonly lockSkipLocked: true;
-			readonly returning: true;
-			readonly scalarList: true;
-		};
-	};
+	readonly requiredCapabilities: readonly (
+		| "db.checkConstraint"
+		| "db.defaultInInsert"
+		| "db.distinctOn"
+		| "db.forKeyShare"
+		| "db.forNoKeyUpdate"
+		| "db.forShare"
+		| "db.forUpdate"
+		| "db.insertOnConflictSkip"
+		| "db.insertOnConflictWithoutTarget"
+		| "db.lateral"
+		| "db.lockNowait"
+		| "db.lockOf"
+		| "db.lockSkipLocked"
+		| "db.returning"
+		| "db.scalarList"
+	)[];
 	readonly extensions: {};
 	readonly execution: {
 		readonly executionHash: ExecutionHash;

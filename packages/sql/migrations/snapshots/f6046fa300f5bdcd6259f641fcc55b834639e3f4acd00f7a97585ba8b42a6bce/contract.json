@@ -4,33 +4,6 @@
 		"regenerate": "To regenerate, run: prisma contract emit",
 		"warning": "⚠️  GENERATED FILE - DO NOT EDIT"
 	},
-	"capabilities": {
-		"postgres": {
-			"distinctOn": true,
-			"forKeyShare": true,
-			"forNoKeyUpdate": true,
-			"jsonAgg": true,
-			"lateral": true,
-			"limit": true,
-			"orderBy": true,
-			"returning": true
-		},
-		"sql": {
-			"checkConstraint": true,
-			"defaultInInsert": true,
-			"enums": true,
-			"forShare": true,
-			"forUpdate": true,
-			"insertOnConflictSkip": true,
-			"insertOnConflictWithoutTarget": true,
-			"lateral": true,
-			"lockNowait": true,
-			"lockOf": true,
-			"lockSkipLocked": true,
-			"returning": true,
-			"scalarList": true
-		}
-	},
 	"domain": {
 		"namespaces": {
 			"public": {
@@ -209,7 +182,7 @@
 							},
 							"payload": {
 								"nullable": false,
-								"type": { "codecId": "pg/json@1", "kind": "scalar" }
+								"type": { "codecId": "pg/jsonb@1", "kind": "scalar" }
 							},
 							"publishedAt": {
 								"nullable": true,
@@ -218,6 +191,10 @@
 									"kind": "scalar",
 									"typeParams": { "precision": 3 }
 								}
+							},
+							"telemetryContext": {
+								"nullable": true,
+								"type": { "codecId": "pg/jsonb@1", "kind": "scalar" }
 							},
 							"type": {
 								"nullable": false,
@@ -239,6 +216,7 @@
 								"leaseUntil": { "column": "leaseUntil" },
 								"payload": { "column": "payload" },
 								"publishedAt": { "column": "publishedAt" },
+								"telemetryContext": { "column": "telemetryContext" },
 								"type": { "column": "type" },
 								"userId": { "column": "userId" }
 							},
@@ -471,7 +449,7 @@
 							},
 							"themeColors": {
 								"nullable": true,
-								"type": { "codecId": "pg/json@1", "kind": "scalar" }
+								"type": { "codecId": "pg/jsonb@1", "kind": "scalar" }
 							},
 							"updatedAt": {
 								"nullable": false,
@@ -561,7 +539,7 @@
 		}
 	},
 	"execution": {
-		"executionHash": "2d38c359df3fe80bb1b9428fd46db3c03b50cd43e3b07ea52a927597feed16df",
+		"executionHash": "20a71364ff296aace951a8573d986f38005cfc8d660a537bc56d3d7f9a062448",
 		"mutations": {
 			"defaults": [
 				{
@@ -605,8 +583,31 @@
 		}
 	},
 	"extensions": {},
+	"formatVersion": 1,
 	"meta": {},
-	"profileHash": "3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2",
+	"profileHash": "acce1918cc027c4643d54a338c3244818bcb05a68c5bf3bee655dc1ed12e8310",
+	"requiredCapabilities": [
+		"conn.interactiveTransactions",
+		"db.checkConstraint",
+		"db.defaultInInsert",
+		"db.distinctOn",
+		"db.forKeyShare",
+		"db.forNoKeyUpdate",
+		"db.forShare",
+		"db.forUpdate",
+		"db.insertOnConflictSkip",
+		"db.insertOnConflictTarget",
+		"db.insertOnConflictWithoutTarget",
+		"db.jsonAgg",
+		"db.jsonAggWithoutTruncation",
+		"db.lateral",
+		"db.lockNowait",
+		"db.lockOf",
+		"db.lockSkipLocked",
+		"db.outerReferencesInDerivedTables",
+		"db.returning",
+		"db.scalarList"
+	],
 	"roots": {
 		"account": { "model": "Account", "namespace": "public" },
 		"Example": { "model": "Example", "namespace": "public" },
@@ -617,7 +618,6 @@
 		"Variant": { "model": "Variant", "namespace": "public" },
 		"verification": { "model": "Verification", "namespace": "public" }
 	},
-	"schemaVersion": "1",
 	"storage": {
 		"namespaces": {
 			"public": {
@@ -770,8 +770,8 @@
 									"typeParams": { "precision": 3 }
 								},
 								"payload": {
-									"codecId": "pg/json@1",
-									"dataType": "pg/json",
+									"codecId": "pg/jsonb@1",
+									"dataType": "pg/jsonb",
 									"nullable": false
 								},
 								"publishedAt": {
@@ -779,6 +779,11 @@
 									"dataType": "pg/timestamp",
 									"nullable": true,
 									"typeParams": { "precision": 3 }
+								},
+								"telemetryContext": {
+									"codecId": "pg/jsonb@1",
+									"dataType": "pg/jsonb",
+									"nullable": true
 								},
 								"type": { "codecId": "pg/text@1", "dataType": "pg/text", "nullable": false },
 								"userId": { "codecId": "pg/text@1", "dataType": "pg/text", "nullable": false }
@@ -871,10 +876,11 @@
 								}
 							],
 							"indexes": [
+								{ "columns": ["token"], "name": "session_token_key", "unique": true },
 								{ "columns": ["userId"], "name": "session_userId_idx", "unique": false }
 							],
 							"primaryKey": { "columns": ["id"] },
-							"uniques": [{ "columns": ["token"] }]
+							"uniques": []
 						},
 						"user": {
 							"columns": {
@@ -909,9 +915,9 @@
 								}
 							},
 							"foreignKeys": [],
-							"indexes": [],
+							"indexes": [{ "columns": ["email"], "name": "user_email_key", "unique": true }],
 							"primaryKey": { "columns": ["id"] },
-							"uniques": [{ "columns": ["email"] }]
+							"uniques": []
 						},
 						"Variant": {
 							"checks": [
@@ -982,8 +988,8 @@
 								},
 								"slug": { "codecId": "pg/text@1", "dataType": "pg/text", "nullable": false },
 								"themeColors": {
-									"codecId": "pg/json@1",
-									"dataType": "pg/json",
+									"codecId": "pg/jsonb@1",
+									"dataType": "pg/jsonb",
 									"nullable": true
 								},
 								"updatedAt": {
@@ -994,9 +1000,9 @@
 								}
 							},
 							"foreignKeys": [],
-							"indexes": [],
+							"indexes": [{ "columns": ["slug"], "name": "Variant_slug_key", "unique": true }],
 							"primaryKey": { "columns": ["id"] },
-							"uniques": [{ "columns": ["slug"] }]
+							"uniques": []
 						},
 						"verification": {
 							"columns": {
@@ -1044,7 +1050,7 @@
 				"kind": "postgres-schema"
 			}
 		},
-		"storageHash": "1da91092a203e4f71aef8e3ed8f69b31021ed4a221ad158eb0b9a3e948350ca6"
+		"storageHash": "f6046fa300f5bdcd6259f641fcc55b834639e3f4acd00f7a97585ba8b42a6bce"
 	},
 	"target": "postgres",
 	"targetFamily": "sql"

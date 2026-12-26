@@ -21,10 +21,10 @@ import type {
 } from "@prisma/orm-postgres/target/codec-types";
 import type { QueryOperationTypes as PgTargetQueryOps } from "@prisma/orm-postgres/target/operation-types";
 
-export type StorageHash = StorageHashBase<"275cb7fef49857410c20a9c40fec6f8e2034b265632ed8fa92ca6c6333a74bb6">;
+export type StorageHash = StorageHashBase<"01d67584e17ac6c8b3d55f37181cef6140e21d5459d10e7234939a0faa3f539e">;
 export type ExecutionHash =
-	ExecutionHashBase<"2d38c359df3fe80bb1b9428fd46db3c03b50cd43e3b07ea52a927597feed16df">;
-export type ProfileHash = ProfileHashBase<"3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2">;
+	ExecutionHashBase<"20a71364ff296aace951a8573d986f38005cfc8d660a537bc56d3d7f9a062448">;
+export type ProfileHash = ProfileHashBase<"16d150e74372e3cf7b4a7f9529b3d447f58d14ff782342b443a20ac064fa1432">;
 
 export type CodecTypes = PgTypes;
 export type LaneCodecTypes = CodecTypes;
@@ -340,7 +340,6 @@ export namespace Models {
 		leaseUntil: FieldOutputTypes["public"]["OutboxEvent"]["leaseUntil"];
 		payload: FieldOutputTypes["public"]["OutboxEvent"]["payload"];
 		publishedAt: FieldOutputTypes["public"]["OutboxEvent"]["publishedAt"];
-		telemetryContext: FieldOutputTypes["public"]["OutboxEvent"]["telemetryContext"];
 		type: FieldOutputTypes["public"]["OutboxEvent"]["type"];
 		userId: FieldOutputTypes["public"]["OutboxEvent"]["userId"];
 		readonly [RelationKeys]?: never;
@@ -530,7 +529,8 @@ type ContractBase = Omit<
 							uniques: readonly [];
 							indexes: readonly [
 								{
-									readonly name: "account_userId_idx";
+									readonly name: "account_userId_idx_a489d58a";
+									readonly prefix: "account_userId_idx";
 									readonly columns: readonly ["userId"];
 									readonly unique: false;
 								},
@@ -593,7 +593,8 @@ type ContractBase = Omit<
 							uniques: readonly [];
 							indexes: readonly [
 								{
-									readonly name: "Example_userId_createdAt_id_idx";
+									readonly name: "Example_userId_createdAt_id_idx_786b3fe4";
+									readonly prefix: "Example_userId_createdAt_id_idx";
 									readonly columns: readonly ["userId", "createdAt", "id"];
 									readonly unique: false;
 								},
@@ -650,8 +651,8 @@ type ContractBase = Omit<
 									readonly many: false;
 								};
 								readonly payload: {
-									readonly dataType: "pg/jsonb";
-									readonly codecId: "pg/jsonb@1";
+									readonly dataType: "pg/json";
+									readonly codecId: "pg/json@1";
 									readonly nullable: false;
 									readonly many: false;
 								};
@@ -660,12 +661,6 @@ type ContractBase = Omit<
 									readonly codecId: "pg/timestamp-date@1";
 									readonly nullable: true;
 									readonly typeParams: { readonly precision: 3 };
-									readonly many: false;
-								};
-								readonly telemetryContext: {
-									readonly dataType: "pg/jsonb";
-									readonly codecId: "pg/jsonb@1";
-									readonly nullable: true;
 									readonly many: false;
 								};
 								readonly type: {
@@ -685,7 +680,8 @@ type ContractBase = Omit<
 							uniques: readonly [];
 							indexes: readonly [
 								{
-									readonly name: "OutboxEvent_publishedAt_availableAt_leaseUntil_idx";
+									readonly name: "OutboxEvent_publishedAt_availableAt_leaseUntil_idx_04a24fcf";
+									readonly prefix: "OutboxEvent_publishedAt_availableAt_leaseUntil_idx";
 									readonly columns: readonly ["publishedAt", "availableAt", "leaseUntil"];
 									readonly unique: false;
 								},
@@ -782,15 +778,11 @@ type ContractBase = Omit<
 								};
 							};
 							primaryKey: { readonly columns: readonly ["id"] };
-							uniques: readonly [];
+							uniques: readonly [{ readonly columns: readonly ["token"] }];
 							indexes: readonly [
 								{
-									readonly name: "session_token_key";
-									readonly columns: readonly ["token"];
-									readonly unique: true;
-								},
-								{
-									readonly name: "session_userId_idx";
+									readonly name: "session_userId_idx_a489d58a";
+									readonly prefix: "session_userId_idx";
 									readonly columns: readonly ["userId"];
 									readonly unique: false;
 								},
@@ -876,14 +868,8 @@ type ContractBase = Omit<
 								};
 							};
 							primaryKey: { readonly columns: readonly ["id"] };
-							uniques: readonly [];
-							indexes: readonly [
-								{
-									readonly name: "user_email_key";
-									readonly columns: readonly ["email"];
-									readonly unique: true;
-								},
-							];
+							uniques: readonly [{ readonly columns: readonly ["email"] }];
+							indexes: readonly [];
 							foreignKeys: readonly [];
 						};
 						readonly Variant: {
@@ -978,8 +964,8 @@ type ContractBase = Omit<
 									readonly many: false;
 								};
 								readonly themeColors: {
-									readonly dataType: "pg/jsonb";
-									readonly codecId: "pg/jsonb@1";
+									readonly dataType: "pg/json";
+									readonly codecId: "pg/json@1";
 									readonly nullable: true;
 									readonly many: false;
 								};
@@ -992,14 +978,8 @@ type ContractBase = Omit<
 								};
 							};
 							primaryKey: { readonly columns: readonly ["id"] };
-							uniques: readonly [];
-							indexes: readonly [
-								{
-									readonly name: "Variant_slug_key";
-									readonly columns: readonly ["slug"];
-									readonly unique: true;
-								},
-							];
+							uniques: readonly [{ readonly columns: readonly ["slug"] }];
+							indexes: readonly [];
 							foreignKeys: readonly [];
 						};
 						readonly verification: {
@@ -1052,7 +1032,8 @@ type ContractBase = Omit<
 							uniques: readonly [];
 							indexes: readonly [
 								{
-									readonly name: "verification_identifier_idx";
+									readonly name: "verification_identifier_idx_79a0dbb3";
+									readonly prefix: "verification_identifier_idx";
 									readonly columns: readonly ["identifier"];
 									readonly unique: false;
 								},
@@ -1281,7 +1262,7 @@ type ContractBase = Omit<
 							};
 							readonly payload: {
 								readonly nullable: false;
-								readonly type: { readonly kind: "scalar"; readonly codecId: "pg/jsonb@1" };
+								readonly type: { readonly kind: "scalar"; readonly codecId: "pg/json@1" };
 							};
 							readonly publishedAt: {
 								readonly nullable: true;
@@ -1290,10 +1271,6 @@ type ContractBase = Omit<
 									readonly codecId: "pg/timestamp-date@1";
 									readonly typeParams: { readonly precision: 3 };
 								};
-							};
-							readonly telemetryContext: {
-								readonly nullable: true;
-								readonly type: { readonly kind: "scalar"; readonly codecId: "pg/jsonb@1" };
 							};
 							readonly type: {
 								readonly nullable: false;
@@ -1317,7 +1294,6 @@ type ContractBase = Omit<
 								readonly leaseUntil: { readonly column: "leaseUntil" };
 								readonly payload: { readonly column: "payload" };
 								readonly publishedAt: { readonly column: "publishedAt" };
-								readonly telemetryContext: { readonly column: "telemetryContext" };
 								readonly type: { readonly column: "type" };
 								readonly userId: { readonly column: "userId" };
 							};
@@ -1575,7 +1551,7 @@ type ContractBase = Omit<
 							};
 							readonly themeColors: {
 								readonly nullable: true;
-								readonly type: { readonly kind: "scalar"; readonly codecId: "pg/jsonb@1" };
+								readonly type: { readonly kind: "scalar"; readonly codecId: "pg/json@1" };
 							};
 							readonly updatedAt: {
 								readonly nullable: false;
@@ -1667,33 +1643,23 @@ type ContractBase = Omit<
 			};
 		};
 	};
-	readonly capabilities: {
-		readonly postgres: {
-			readonly distinctOn: true;
-			readonly forKeyShare: true;
-			readonly forNoKeyUpdate: true;
-			readonly jsonAgg: true;
-			readonly lateral: true;
-			readonly limit: true;
-			readonly orderBy: true;
-			readonly returning: true;
-		};
-		readonly sql: {
-			readonly checkConstraint: true;
-			readonly defaultInInsert: true;
-			readonly enums: true;
-			readonly forShare: true;
-			readonly forUpdate: true;
-			readonly insertOnConflictSkip: true;
-			readonly insertOnConflictWithoutTarget: true;
-			readonly lateral: true;
-			readonly lockNowait: true;
-			readonly lockOf: true;
-			readonly lockSkipLocked: true;
-			readonly returning: true;
-			readonly scalarList: true;
-		};
-	};
+	readonly requiredCapabilities: readonly (
+		| "db.checkConstraint"
+		| "db.defaultInInsert"
+		| "db.distinctOn"
+		| "db.forKeyShare"
+		| "db.forNoKeyUpdate"
+		| "db.forShare"
+		| "db.forUpdate"
+		| "db.insertOnConflictSkip"
+		| "db.insertOnConflictWithoutTarget"
+		| "db.lateral"
+		| "db.lockNowait"
+		| "db.lockOf"
+		| "db.lockSkipLocked"
+		| "db.returning"
+		| "db.scalarList"
+	)[];
 	readonly extensions: {};
 	readonly execution: {
 		readonly executionHash: ExecutionHash;
