@@ -12,7 +12,7 @@ Every `*.enc.*` file here ships value-less (key names only): fill the values wit
 Local, read-only check of the cloud code (never apply from a laptop):
 
 ```sh
-bun run export --cwd backend            # builds backend/out/lambda/webhooks/index.mjs
+bunx turbo run export --filter backend  # builds backend/out/lambda/webhooks/index.mjs
 cd infra/cloud/envs/staging
 tofu init -backend=false && tofu validate
 ```
