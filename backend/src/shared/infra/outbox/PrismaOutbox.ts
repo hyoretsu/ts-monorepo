@@ -43,7 +43,8 @@ export class OutboxPublisher {
 					id: event.id,
 					leaseToken: token,
 				}).updateAndCount({ leaseToken: null, leaseUntil: null, publishedAt: new Date() });
-			} catch {
+			} catch (error) {
+				console.error(`Outbox publication failed, retrying: ${event.type}`, error);
 				await this.db.orm.public.OutboxEvent.where({
 					id: event.id,
 					leaseToken: token,

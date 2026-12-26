@@ -58,8 +58,12 @@ export class RabbitMqBroker implements EventBroker {
 		if (this.stopped || this.reconnectTimer || !this.handlers.size) return;
 		this.reconnectTimer = setTimeout(() => {
 			this.reconnectTimer = undefined;
-			void this.connect().catch(() => this.scheduleReconnect());
+			void this.connect().catch(error => this.retryConnection(error));
 		}, 1000);
+	}
+	private retryConnection(error: unknown) {
+		if (!this.stopped) console.error("RabbitMQ unavailable, reconnecting", error);
+		this.scheduleReconnect();
 	}
 	private async topology(channel: ConfirmChannel, name: string, pattern: string) {
 		const queue = serviceKey(name);
@@ -176,8 +180,8 @@ export class RabbitMqBroker implements EventBroker {
 		try {
 			const channel = await this.connect();
 			if (existed) await this.register(channel, name, pattern, handler);
-		} catch {
-			this.scheduleReconnect();
+		} catch (error) {
+			this.retryConnection(error);
 		}
 	}
 	async publish(event: DomainEvent) {
