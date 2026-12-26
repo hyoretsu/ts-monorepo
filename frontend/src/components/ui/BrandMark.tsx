@@ -8,8 +8,18 @@ interface BrandMarkProps {
 	variant?: "default" | "inverse";
 }
 
+/** Placeholder logo: first letters of the first two words of the app name. */
+const initials = (name: string) =>
+	name
+		.trim()
+		.split(/\s+/)
+		.slice(0, 2)
+		.map(word => [...word][0]?.toLocaleUpperCase())
+		.join("");
+
 export function BrandMark({ className, showWordmark = true, variant = "default" }: BrandMarkProps) {
 	const { t } = useTranslation();
+	const name = branding.slug ? branding.name : t("app.name");
 	const inverse = variant === "inverse";
 
 	return (
@@ -20,16 +30,16 @@ export function BrandMark({ className, showWordmark = true, variant = "default" 
 				<span
 					aria-hidden
 					className={cn(
-						"inline-flex h-8 w-8 items-center justify-center rounded-md font-extrabold text-sm",
-						inverse ? "bg-white text-primary" : "bg-primary text-primary-foreground",
+						"inline-flex h-8 w-8 items-center justify-center rounded-md text-sm font-extrabold",
+						inverse ? "text-primary bg-white" : "bg-primary text-primary-foreground",
 					)}
 				>
-					VB
+					{initials(name)}
 				</span>
 			)}
 			{showWordmark && (
-				<span className={cn("font-black text-base italic sm:text-lg", inverse && "text-white")}>
-					{branding.slug ? branding.name : t("app.name")}
+				<span className={cn("text-base font-black italic sm:text-lg", inverse && "text-white")}>
+					{name}
 				</span>
 			)}
 		</div>
