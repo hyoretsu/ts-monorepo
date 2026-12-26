@@ -28,10 +28,9 @@ export interface RateLimitOutcome {
 	retryAfterSeconds?: number;
 }
 
-export function consume(request: Request, options: RateLimitOptions): RateLimitOutcome {
-	const forwarded = request.headers.get("x-forwarded-for");
-	const ip = forwarded?.split(",")[0]?.trim() ?? request.headers.get("x-real-ip") ?? "unknown";
-	const key = `${options.keyPrefix}:${ip}`;
+/** `ip` must come from `clientIp`, never straight from a request header. */
+export function consume(ip: string | undefined, options: RateLimitOptions): RateLimitOutcome {
+	const key = `${options.keyPrefix}:${ip ?? "unknown"}`;
 	const now = Date.now();
 	const bucket = buckets.get(key);
 	if (!bucket || bucket.resetAt < now) {

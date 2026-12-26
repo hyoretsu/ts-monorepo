@@ -8,6 +8,7 @@ import { DomainError } from "@/shared/errors/DomainError";
 import { auth } from "@/shared/infra/betterAuth";
 import { projectName } from "../service-namespace";
 import { TAURI_ORIGINS } from "../tauri-origins";
+import { clientIp, VERIFIED_IP_HEADER } from "./clientIp";
 import { GlobalPlugin } from "./global";
 import { OpenAPI } from "./openapi";
 import { consume } from "./rateLimit";
@@ -31,7 +32,7 @@ export const app = new Elysia({ normalize: "typebox" })
 	.use(cors({ credentials: true, origin: trustedOrigins }))
 	.post(
 		"/telemetry/traces",
-		({ request, server }) => receiveTelemetry(request, server?.requestIP(request)?.address),
+		({ request, server }) => receiveTelemetry(request, clientIp(request, server)),
 		{ detail: { hide: true }, parse: "none" },
 	)
 	.use([
@@ -41,8 +42,9 @@ export const app = new Elysia({ normalize: "typebox" })
 		}),
 		GlobalPlugin,
 	])
-	.all("/auth/*", ({ request, set }) => {
-		const outcome = consume(request, {
+	.all("/auth/*", ({ request, server, set }) => {
+		const ip = clientIp(request, server);
+		const outcome = consume(ip, {
 			keyPrefix: "auth",
 			max: 30,
 			windowMs: timeConversion(1, "minutes", "milliseconds"),
@@ -56,6 +58,9 @@ export const app = new Elysia({ normalize: "typebox" })
 			return { error: "RATE_LIMITED" };
 		}
 
+		// better-auth's own rate limit and session records read the address from here.
+		if (ip) request.headers.set(VERIFIED_IP_HEADER, ip);
+		else request.headers.delete(VERIFIED_IP_HEADER);
 		return auth.handler(request);
 	})
 	.use(OpenAPI)

@@ -3,11 +3,11 @@ import { timeConversion } from "@hyoretsu/utils";
 import { startDependency } from "@template/observability";
 import { instrumentRequest, setHttpRoute } from "@template/observability/http";
 import Elysia from "elysia";
-import { ip } from "elysia-ip";
 import type { ElysiaCookie } from "elysia/cookies";
 import { Cookies } from "../../types";
 import { mailer } from "../mail";
 import { db } from "../sql";
+import { clientIp } from "./clientIp";
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -69,7 +69,6 @@ export const GlobalPlugin = new Elysia({
 			onAfterResponse(() => closeValidation());
 		},
 	)
-	.use(ip({ headersFirst: true }))
 	.guard({
 		cookie: Cookies,
 	})
@@ -77,7 +76,8 @@ export const GlobalPlugin = new Elysia({
 		db,
 		mailProvider: mailer,
 	})
-	.derive(() => ({
+	.derive(({ request, server }) => ({
+		ip: clientIp(request, server) ?? "",
 		setCookies: {} as Record<string, string | ElysiaCookie>,
 	}))
 	.onAfterHandle(({ cookie, responseValue, setCookies }) => {

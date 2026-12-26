@@ -26,6 +26,7 @@ export const envSchema = t.Object({
 	}),
 	BETTER_AUTH_SECRETS: t.String({ default: `1:${defaultAuthSecret}` }),
 	BETTER_AUTH_URL: t.String({ default: `${apiUrl}` }),
+	CLIENT_IP_HEADER: t.String({ default: "x-forwarded-for" }),
 	CORS_WHITELIST: t.String({ default: appUrl.replace(/\/+$/, "") }),
 	DATABASE_URL: t.String({
 		default: "postgresql://postgres:password@localhost:5432/template",
@@ -60,6 +61,7 @@ export const envSchema = t.Object({
 			default: path.resolve(__dirname, "..", "static"),
 		}),
 	),
+	TRUSTED_PROXIES: t.String({ default: "" }),
 	WEBHOOK_QUEUE_URL: t.Optional(t.String({ format: "uri" })),
 });
 

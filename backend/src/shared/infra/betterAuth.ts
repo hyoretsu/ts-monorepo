@@ -5,17 +5,20 @@ import { betterAuth } from "better-auth";
 import { ResetPasswordEmail } from "@/modules/users/emails";
 import { prisma8Adapter } from "./auth-adapter";
 import { AuthSecondaryStorage } from "./auth-secondary-storage";
+import { VERIFIED_IP_HEADER } from "./elysia/clientIp";
 import { mailer } from "./mail";
 import { TAURI_ORIGINS } from "./tauri-origins";
 
 const algorithm = "argon2id";
 
 export const auth = betterAuth({
+	// `ipAddress`: see `VERIFIED_IP_HEADER`; the default first X-Forwarded-For value can be forged.
 	// Tauri webviews call the API cross-site; default SameSite=Lax cookies would never be stored or sent,
 	// so sign-in appears to succeed but the session read comes back empty.
 	advanced: {
 		defaultCookieAttributes:
 			process.env.NODE_ENV === "production" ? { sameSite: "none", secure: true } : undefined,
+		ipAddress: { ipAddressHeaders: [VERIFIED_IP_HEADER] },
 	},
 	basePath: "/auth",
 	database: prisma8Adapter(),
