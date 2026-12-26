@@ -107,6 +107,12 @@ jobs:
       variants: ${{ needs.detect.outputs.variants }}
       frontend: ${{ needs.detect.outputs.frontend }}
 
+  native-tests:
+    name: Native tests
+    needs: detect
+    if: needs.detect.outputs.frontend == 'true'
+    uses: ./.github/workflows/native-tests.yml
+
   check-types:
     name: Type-check
     needs: detect
