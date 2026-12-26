@@ -36,6 +36,13 @@ jobs:
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
         if: matrix.build
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      # Registry references must be lowercase, but the owner may not be.
+      - name: Lowercase image name
+        if: matrix.build
+        id: image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}
+        run: echo "name=${IMAGE,,}" >> "$GITHUB_OUTPUT"
       - name: Image metadata
         if: matrix.build
         id: meta
@@ -69,12 +76,12 @@ jobs:
           secrets: DATABASE_URL=${{ env.DATABASE_URL }}
           # Registry cache lives as an image in GHCR: no 10 GB GitHub cache quota to evict
           # it, and layers are shared by every branch.
-          cache-from: type=registry,ref=ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}:buildcache
-          cache-to: type=registry,ref=ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd
+          cache-from: type=registry,ref=${{ steps.image.outputs.name }}:buildcache
+          cache-to: type=registry,ref=${{ steps.image.outputs.name }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd
       - name: Publication summary
         if: matrix.build
         env:
-          IMAGE: ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}
+          IMAGE: ${{ steps.image.outputs.name }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: printf 'Published `%s@%s` as nightly from `%s`\n' "$IMAGE" "$DIGEST" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       # Services CI found unaffected are identical to the current `nightly`: give them this commit's
