@@ -38,6 +38,9 @@ ENV NODE_ENV=production
 
 WORKDIR /app
 
+# Selects secure cookies, the production namespace and the startup check of the auth secret.
+ENV NODE_ENV=production
+
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/backend/node_modules ./backend/node_modules
 COPY --from=build /app/packages/sql/node_modules ./packages/sql/node_modules

@@ -12,6 +12,9 @@ const apiUrl = (process.env.API_URL || defaultApiUrl) as string;
 const defaultAppUrl = "http://localhost:5173";
 const appUrl = (process.env.APP_URL || defaultAppUrl) as string;
 
+/** Public: only for development, tests and builds. */
+const defaultAuthSecret = "local-template-development-secret-change-before-production";
+
 export const envSchema = t.Object({
 	API_URL: t.String({
 		default: defaultApiUrl,
@@ -21,9 +24,7 @@ export const envSchema = t.Object({
 		default: defaultAppUrl,
 		format: "uri",
 	}),
-	BETTER_AUTH_SECRETS: t.String({
-		default: "1:local-template-development-secret-change-before-production",
-	}),
+	BETTER_AUTH_SECRETS: t.String({ default: `1:${defaultAuthSecret}` }),
 	BETTER_AUTH_URL: t.String({ default: `${apiUrl}` }),
 	CORS_WHITELIST: t.String({ default: appUrl.replace(/\/+$/, "") }),
 	DATABASE_URL: t.String({
@@ -73,3 +74,17 @@ declare global {
 // Deployment secrets list every key, so an optional variable left blank arrives as "": treat it as unset, like sops-run.
 for (const key of Object.keys(envSchema.properties)) if (process.env[key] === "") delete process.env[key];
 Object.assign(process.env, Value.Default(envSchema, process.env));
+
+/**
+ * Refuses to serve production traffic with the public default secret, which would let anyone forge sessions. Called when
+ * the API starts rather than on import, so the OpenAPI export and image builds, which have no secrets, keep working.
+ */
+export function assertProductionSecrets() {
+	if (
+		process.env.NODE_ENV === NodeEnv.Production &&
+		process.env.BETTER_AUTH_SECRETS.includes(defaultAuthSecret)
+	)
+		throw new Error(
+			'BETTER_AUTH_SECRETS is unset or contains the public default: set "<version>:<secret>" before starting in production.',
+		);
+}
