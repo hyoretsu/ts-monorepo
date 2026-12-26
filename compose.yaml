@@ -171,7 +171,9 @@ services:
       - ./package.json:/app/package.json:ro
       - ./bunfig.toml:/app/bunfig.toml:ro
       - ./tsconfig.json:/app/tsconfig.json:ro
-      - ./packages:/app/packages:ro
+      # Only the packages it imports: `packages/sql` may hold a plaintext .env with the database URL.
+      - ./packages/domain:/app/packages/domain:ro
+      - ./packages/observability:/app/packages/observability:ro
       - ./frontend:/app/frontend:ro
       - ./scripts/dev-healthcheck.sh:/app/scripts/dev-healthcheck.sh:ro
       - ./frontend/src/routeTree.gen.ts:/app/frontend/src/routeTree.gen.ts
@@ -179,7 +181,6 @@ services:
       - nm-root:/app/node_modules:ro
       - nm-frontend:/app/frontend/node_modules:ro
       - nm-observability:/app/packages/observability/node_modules:ro
-      - nm-sql:/app/packages/sql/node_modules:ro
     command:
       - |
         date +%s > /tmp/template-dev-started-at

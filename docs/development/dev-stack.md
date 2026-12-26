@@ -11,7 +11,7 @@
 | `frontend` | Vite, routed to `template.hyoretsu.com`                    | `frontend/dev.enc.env` + `frontend/local.enc.env` only: no backend secret, no backend source |
 
 `backend`, `worker` and `frontend` wait for `prepare` to be healthy. A change under `packages/sql/migrations` or
-`packages/sql/src/prisma` restarts only `prepare` (`scripts/dev-migration-watch.sh`), which repeats the steps; the services reload
+`packages/sql/src/contract.prisma` or `packages/sql/prisma.config.ts` restarts only `prepare` (`scripts/dev-migration-watch.sh`), which repeats the steps; the services reload
 the new contract through their own watchers.
 
 `backend` and `worker` restart on source changes (`bun --watch`). Bun does not watch files that a plugin's `onLoad` delivers,
@@ -45,8 +45,8 @@ All of a service's checks must pass. Backend probes run concurrently with a six-
 rows, Redis keys or broker topology; their output contains statuses only. `backend/scripts/dev-healthcheck.ts` takes the checks to run
 as arguments (`api`, `postgres`, `rabbitmq`, `redis`; none runs all) and reads the service's own environment (`PORT`, default 3333;
 `DATABASE_URL` and `REDIS_URL` required; RabbitMQ falls back to localhost). Three consecutive failures past the five-minute start
-period (ten for `prepare`) send SIGTERM to PID 1; `restart: unless-stopped` restarts that service and the failure count resets after
-a successful probe. This checks availability, not worker progress or schema compatibility.
+period send SIGTERM to PID 1; `restart: unless-stopped` restarts that service and the failure count resets after a successful
+probe. `prepare` is only marked unhealthy: it exits by itself when a step fails. This checks availability, not worker progress or schema compatibility.
 
 Inspect with `docker compose ps` or `docker inspect --format '{{json .State.Health}}' "$(docker compose ps -q backend)"`.
 
@@ -59,7 +59,7 @@ code-execution bug in it (the `__vite-browser-external` + `import.meta.glob` RCE
 - Unprivileged user (`uid 1000`, rootless podman `keep-id`), `cap_drop: [ALL]`, `no-new-privileges`, read-only root filesystem.
 - The repository is mounted **read-only and only the directories the service reads**. `.git`, `.github`, `docs`, `infra`,
   `plans` and `.claude` are never mounted, so a container cannot plant a git hook, a `package.json` script or a file the host later runs.
-  The frontend gets no backend source.
+  The frontend gets no backend source, and of `packages/` only `domain` and `observability`: `packages/sql` may hold a plaintext `.env`.
 - Everything a service must write is a named volume per mount point (handed to uid 1000 once by `volumes-init`) or a tmpfs:
   `node_modules` of every workspace (read-only for the services), `packages/sql/out`, `backend/out`, the generated SDK;
   Vite's cache and temp directories are tmpfs. The only writable host file is
