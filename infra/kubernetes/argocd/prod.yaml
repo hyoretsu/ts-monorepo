@@ -12,6 +12,11 @@ spec:
     repoURL: https://github.com/hyoretsu/ts-monorepo
     targetRevision: "*"
     path: infra/kubernetes/overlays/prod
+    # Stamps the release's revision on the pod templates: the `stable` tag never changes, so this is what rolls them.
+    kustomize:
+      commonAnnotationsEnvsubst: true
+      commonAnnotations:
+        ts-monorepo/revision: ${ARGOCD_APP_REVISION}
   destination:
     server: https://kubernetes.default.svc
     namespace: ts-monorepo-prod
