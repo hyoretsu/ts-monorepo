@@ -140,7 +140,7 @@ every non-empty `KEY=value` (comments and blank lines allowed, an empty value me
 | `NIGHTLY_APP_PLATFORMS` (staging only) | nightly platforms; unset builds `windows,linux,android`                          |
 
 The remaining repository variables are written by `infra/cloud/bootstrap`: `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT` and
-`TOFU_STATE_BUCKET` (needed before any file can be read), plus the public files bucket's `S3_BUCKET`, `S3_ENDPOINT` and
+`TOFU_STATE_BUCKET` (created or already known by OpenTofu, so a file would be a second copy), plus the public files bucket's `S3_BUCKET`, `S3_ENDPOINT` and
 `VITE_CDN_URL` (read by `apps.yml` as `vars.*`, never from the files above); `VARIANTS` is the only one set by hand, because
 `ci.yml` also reads it outside any environment. The `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` secrets are bootstrap-written
 GitHub secrets as well, not part of `.github/secrets/*.enc.yaml`.
