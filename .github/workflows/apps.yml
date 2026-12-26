@@ -49,10 +49,13 @@ jobs:
       track: ${{ steps.plan.outputs.track }}
       android: ${{ steps.plan.outputs.android }}
       name: ${{ steps.plan.outputs.name }}
+      ai: ${{ steps.ai.outputs.enabled }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.SOURCE_SHA }}
+          # Full history so `git rev-list --count HEAD` produces the monotonic `r<N>` revision number.
+          fetch-depth: 0
       - name: Load SOPS secrets
         uses: ./.github/actions/sops-env
         with:
@@ -102,6 +105,17 @@ jobs:
               if release['tag_name'] == os.environ['TAG'] and not release['draft']:
                   raise SystemExit('Version already published; release another version')
           PYTHON
+      - name: Check AI environment
+        id: ai
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh api --paginate "repos/$GITHUB_REPOSITORY/environments?per_page=100" --jq '.environments[].name' | grep -qx 'ai-workflows'; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
 
   platforms:
     name: ${{ matrix.platform }} (app build)${{ matrix.variant.suffix }}
@@ -239,10 +253,50 @@ jobs:
         run: |
           rm -f frontend/src-tauri/gen/android/keystore.properties "$RUNNER_TEMP/release.p12"
 
+  # Runs only after the builds succeed so no tokens are spent on a release that will not be published, while keeping
+  # the OmniRoute key separate from the release write token.
+  notes:
+    name: Generate release notes
+    needs: [plan, platforms]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.publish == 'true' &&
+      needs.plan.outputs.ai == 'true' && needs.platforms.result == 'success'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    environment: ai-workflows
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      # AI_MODEL.
+      - name: Load committed variables
+        run: python3 .github/scripts/load-vars.py .github/vars/staging.env
+      - name: Generate release notes from commits
+        env:
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          OUTPUT_FILE: ${{ runner.temp }}/release-notes/notes.md
+          OMNIROUTE_URL: ${{ secrets.OMNIROUTE_URL }}
+          OMNIROUTE_API_KEY: ${{ secrets.OMNIROUTE_API_KEY }}
+        run: python3 .github/scripts/release-notes.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes/notes.md
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
+
   release:
     name: Publish ${{ needs.plan.outputs.channel }} app release
-    needs: [plan, platforms]
-    if: needs.plan.outputs.publish == 'true'
+    needs: [plan, platforms, notes]
+    if: needs.plan.outputs.publish == 'true' && needs.platforms.result == 'success'
     runs-on: ubuntu-slim
     timeout-minutes: 15
     permissions:
@@ -255,6 +309,12 @@ jobs:
         with:
           pattern: app-*
           path: downloaded
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: needs.notes.result == 'success'
+        continue-on-error: true
+        with:
+          name: release-notes
+          path: release-notes
       - name: Validate and gather every platform
         env:
           MATRIX: ${{ needs.plan.outputs.matrix }}
@@ -271,6 +331,11 @@ jobs:
         run: |
           if gh release view "$TAG" --json isDraft > "$RUNNER_TEMP/release.json"; then
             jq -e '.isDraft == true' "$RUNNER_TEMP/release.json"
+            if [ -s release-notes/notes.md ]; then
+              gh release edit "$TAG" --notes-file release-notes/notes.md
+            fi
+          elif [ -s release-notes/notes.md ]; then
+            gh release create "$TAG" --verify-tag --draft --title "$TITLE" --notes-file release-notes/notes.md
           else
             gh release create "$TAG" --verify-tag --draft --title "$TITLE" --generate-notes
           fi
@@ -287,21 +352,39 @@ jobs:
             gh release upload nightly release-assets/updater*.json release-assets/site*.json --clobber
           fi
           printf 'Published [%s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$TAG" "$GITHUB_REPOSITORY" "$TAG" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
-      # Nightly: one rolling prerelease named `nightly`, recreated for every main build.
-      - name: Publish rolling nightly prerelease
+      # Nightly: one `r<N>` prerelease per main build (re-running a failed job replaces that same `r<N>`).
+      - name: Publish nightly prerelease
         if: needs.plan.outputs.channel == 'nightly'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NAME: ${{ needs.plan.outputs.name }}
           TAG: ${{ needs.plan.outputs.tag }}
           VERSION: ${{ needs.plan.outputs.version }}
-          TITLE: ${{ needs.plan.outputs.name }} nightly
+          TITLE: ${{ needs.plan.outputs.name }} ${{ needs.plan.outputs.tag }}
         run: |
+          notes="Nightly build \`$TAG\` (\`$VERSION\`) from $SOURCE_SHA. Not a stable release."
+          if [ -s release-notes/notes.md ]; then
+            notes+=$'\n\n'"$(cat release-notes/notes.md)"
+          fi
           gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
           gh release create "$TAG" --target "$SOURCE_SHA" --draft --prerelease --title "$TITLE" \
-            --notes "Nightly build \`$VERSION\` from $SOURCE_SHA. Not a stable release."
+            --notes "$notes"
           gh release upload "$TAG" release-assets/*
           gh release edit "$TAG" --draft=false --prerelease --latest=false
-          printf 'Published [nightly %s](https://github.com/%s/releases/tag/%s) from `%s`\n' "$VERSION" "$GITHUB_REPOSITORY" "$TAG" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+          # Barebones `nightly` pointer release so `releases/download/nightly/{updater,site}*.json` keeps working.
+          shopt -s nullglob
+          manifests=(release-assets/updater*.json release-assets/site*.json)
+          if [ "${#manifests[@]}" -gt 0 ]; then
+            pointer_notes="Auto-update pointer for the latest nightly build ([\`$TAG\`](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG))."
+            if gh release view nightly >/dev/null 2>&1; then
+              gh release edit nightly --target "$SOURCE_SHA" --prerelease --latest=false --notes "$pointer_notes"
+            else
+              gh release create nightly --target "$SOURCE_SHA" --prerelease --latest=false \
+                --title "$NAME nightly" --notes "$pointer_notes"
+            fi
+            gh release upload nightly "${manifests[@]}" --clobber
+          fi
+          printf 'Published [%s](https://github.com/%s/releases/tag/%s) (`%s`) from `%s`\n' "$TAG" "$GITHUB_REPOSITORY" "$TAG" "$VERSION" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
       # Optional CDN mirror so installed apps can update from a private repository. Failure never undoes the
       # release: apps fall back to the GitHub manifest.
       - name: Load SOPS secrets

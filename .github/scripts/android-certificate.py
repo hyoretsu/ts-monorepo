@@ -3,7 +3,7 @@
 Usage: python .github/scripts/android-certificate.py <check|print>
 
   check  compares the certificate of ANDROID_KEYSTORE_BASE64 with the one recorded in the `builds.json` of the latest
-         stable release and of the rolling `nightly` prerelease. Any difference fails. Needs `gh` (GH_TOKEN) and
+         stable release and of the latest `r<N>` nightly prerelease. Any difference fails. Needs `gh` (GH_TOKEN) and
          GITHUB_REPOSITORY. Releases without a recorded certificate (none published yet) have nothing to compare.
   print  writes the certificate's public SHA-256 fingerprint to stdout (build-native.py records it).
 """
@@ -17,7 +17,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-RELEASES = {"stable": "latest", "nightly": "tags/nightly"}
+RELEASES = {"stable": "latest", "nightly": "nightly"}
 
 
 def fingerprint():
@@ -59,10 +59,30 @@ def github(path, *options):
     raise SystemExit(f"::error::Cannot read the published releases: {result.stderr.strip()}")
 
 
+def latest_nightly():
+    """The newest published `r<N>` (or legacy `nightly`) prerelease carrying `builds.json`, or None."""
+    body = github("releases?per_page=100")
+    if not body:
+        return None
+    for item in json.loads(body):
+        if item.get("draft") or not item.get("prerelease"):
+            continue
+        tag = item.get("tag_name", "")
+        if (re.fullmatch(r"r\d+", tag) or tag == "nightly") and any(
+            a["name"] == "builds.json" for a in item.get("assets", [])
+        ):
+            return item
+    return None
+
+
 def published(release):
     """Certificates recorded for the Android builds of a published release."""
-    body = github(f"releases/{release}")
-    assets = json.loads(body)["assets"] if body else []
+    if release == "nightly":
+        item = latest_nightly()
+        assets = item["assets"] if item else []
+    else:
+        body = github(f"releases/{release}")
+        assets = json.loads(body)["assets"] if body else []
     asset = next((item["id"] for item in assets if item["name"] == "builds.json"), None)
     if asset is None:
         return set()
