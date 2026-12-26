@@ -12,16 +12,18 @@ against staging and stable against prod. Names fixed by third parties stay as th
 
 Delivery is split by trigger, so each run only contains what applies to it:
 
-| Workflow                 | Trigger                                                                                        | Does                                                                                                                                                                |
-| ------------------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`                 | pull request, push to `main`                                                                   | checks (type-check, build, tests of the affected packages, script tests) and failure reporting                                                                      |
-| `nightly.yml`            | push to `main` (parallel with `ci.yml`)                                                        | image builds alongside `ci.yml`, then tags, staging promotion and nightly apps once `ci.yml` passes                                                                 |
-| `stable.yml`             | manual (`workflow_dispatch`, input `version`), on `main`                                       | `preflight` (production settings), `verify` (the commit's CI verdict and images), `release` (version commit and tag), `promote` (image retag), `apps` (stable apps) |
-| `apps.yml`               | called by `nightly.yml` and `stable.yml` (`channel`, `platform`, `publish`, `variants`, `sha`) | plan, native builds, GitHub release, updater mirror, Google Play; `sha` selects the commit to build (default: the caller's)                                         |
-| `infra.yml`              | pull request / push to `main` touching `infra/cloud/**` or the Lambda sources, manual          | OpenTofu `fmt`, `validate`, `plan` and `apply` of the webhook edge ([Infrastructure (OpenTofu)](#infrastructure-opentofu))                                          |
-| `grafana-dashboards.yml` | push to `main` / pull request touching the dashboards or `infra/cloud/grafana`, manual         | OpenTofu `plan` (and `apply` outside pull requests) of the Grafana dashboards ([Grafana dashboards](#grafana-dashboards-opentofu))                                  |
-| `prune-caches.yml`       | after each `nightly.yml` run on `main`, manual                                                 | deletes the Actions caches that newer ones replaced ([Build cost](#build-cost-runner-minutes))                                                                      |
-| `fix-ci.yml`             | after a failed `ci.yml` run on `main`, manual                                                  | repeats the jobs that failed before their check ran, and opens a pull request with a fix for the others ([guide](ai-workflows.md))                                  |
+| Workflow                 | Trigger                                                                                | Does                                                                                                                                                                |
+| ------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`                 | pull request, push to `main`                                                           | checks (type-check, build, tests of the affected packages, script tests) and failure reporting                                                                      |
+| `nightly.yml`            | push to `main` (parallel with `ci.yml`)                                                | image and app builds alongside `ci.yml`, then tags, staging promotion and nightly apps once `ci.yml` passes                                                         |
+| `stable.yml`             | manual (`workflow_dispatch`, input `version`), on `main`                               | `preflight` (production settings), `verify` (the commit's CI verdict and images), `release` (version commit and tag), `promote` (image retag), `apps` (stable apps) |
+| `apps-plan.yml`          | called by `nightly.yml` and `stable.yml`                                               | plans the platforms and the version; `sha` selects the commit to build (default: the caller's)                                                                      |
+| `apps.yml`               | called by `nightly.yml` and `stable.yml`, with that plan                               | native builds, kept as artifacts of the run                                                                                                                         |
+| `apps-publish.yml`       | called by `nightly.yml` and `stable.yml`, with that plan                               | GitHub release, updater mirror, Google Play, from the artifacts of the same run                                                                                     |
+| `infra.yml`              | pull request / push to `main` touching `infra/cloud/**` or the Lambda sources, manual  | OpenTofu `fmt`, `validate`, `plan` and `apply` of the webhook edge ([Infrastructure (OpenTofu)](#infrastructure-opentofu))                                          |
+| `grafana-dashboards.yml` | push to `main` / pull request touching the dashboards or `infra/cloud/grafana`, manual | OpenTofu `plan` (and `apply` outside pull requests) of the Grafana dashboards ([Grafana dashboards](#grafana-dashboards-opentofu))                                  |
+| `prune-caches.yml`       | after each `nightly.yml` run on `main`, manual                                         | deletes the Actions caches that newer ones replaced ([Build cost](#build-cost-runner-minutes))                                                                      |
+| `fix-ci.yml`             | after a failed `ci.yml` run on `main`, manual                                          | repeats the jobs that failed before their check ran, and opens a pull request with a fix for the others ([guide](ai-workflows.md))                                  |
 
 `ci.yml` runs the `.github/actions/detect` composite action (what is affected, for which variants) and calls
 `checks.yml` (the checks: build, Android build, native tests, script tests, type-check, tests and browser scenarios), whose
@@ -66,7 +68,7 @@ The run is five jobs:
    atomic push. If `main` moved meanwhile the push fails and nothing is published. This is the point of no return.
 4. `promote` retags the verified images `stable` and `X.Y.Z` (no rebuild; the release commit only changes versions) and never
    overwrites a version that already points at another build.
-5. `apps` calls `apps.yml` for the stable channel with the release commit's `sha`: native apps with the final version, the
+5. `apps-plan`, `apps`, `apps-publish` call `apps-plan.yml`, `apps.yml`, `apps-publish.yml` for the stable channel with the release commit's `sha`: native apps with the final version, the
    immutable GitHub release, the updater mirror and the Google Play `production` upload.
 
 The version is chosen only here: the version files hold the **last released** version and nightlies ignore it.
@@ -127,6 +129,10 @@ The images build while CI runs and are pushed by digest, without a tag. Only whe
 in the registry. When CI fails, `cancel-images` stops the image builds still running, while every check finishes, so one run shows all
 the failures. Do not prune untagged versions blindly: the per-platform manifests of tagged images are untagged too.
 
+The native apps also build while CI runs: `apps-plan` and `apps` need only `detect`, and `apps-publish` waits for both CI and the
+builds, so nothing is released from a commit that failed. When a CI job fails, `cancel-apps` stops every platform still building,
+each through its own concurrency group.
+
 When a check fails in `ci.yml`, `.github/actions/report-failures` writes a report to the run summary and
 to the `ci-failures` artifact: each failed job, the relevant part of its log and the command that repeats it. The command comes from the
 names of the job and its step (`scripts/testing/ci-failures.ts`), so rename them there too. On `main`, `fix-ci.yml` then
@@ -182,7 +188,7 @@ The remaining repository variables are written by `infra/cloud/bootstrap`: `INFR
 `ci.yml` also reads it outside any environment. The `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` secrets are bootstrap-written
 GitHub secrets as well, not part of `.github/secrets/*.enc.yaml`.
 
-- **Nightly apps** build on a main push whose CI passed and affected the frontend. By default only
+- **Nightly apps** build on a main push that affected the frontend, and publish once CI passes. By default only
   Windows, Linux and Android build, because macOS and iOS runners cost ten times a Linux one; set
   `NIGHTLY_APP_PLATFORMS` in `.github/vars/staging.env` (for example `all`, or `windows,linux,macos,android`) to
   change it. Each build publishes its own prerelease tagged `r<rev>` (where `<rev>` is the git commit count,

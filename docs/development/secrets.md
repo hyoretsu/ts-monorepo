@@ -247,17 +247,17 @@ steps:
 
 Which workflow loads which environment:
 
-| Workflow                                                              | Environment                                                                                   |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `nightly.yml` images, `grafana-dashboards.yml`, `infra.yml` `staging` | `staging` (`SOPS_AGE_KEY_STAGING`)                                                            |
-| `apps.yml`                                                            | `inputs.channel` (`nightly` → `staging`, `stable` → `prod`), including the Google Play upload |
-| `infra.yml` `prod`                                                    | `prod` (`SOPS_AGE_KEY_PRODUCTION`)                                                            |
-| `stable.yml` `preflight`                                              | `prod` (`SOPS_AGE_KEY_PRODUCTION`); it also reaches `apps.yml` with `secrets: inherit`        |
-| `ci.yml`                                                              | none                                                                                          |
+| Workflow                                                              | Environment                                                                                           |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `nightly.yml` images, `grafana-dashboards.yml`, `infra.yml` `staging` | `staging` (`SOPS_AGE_KEY_STAGING`)                                                                    |
+| `apps-plan.yml`, `apps.yml`, `apps-publish.yml`                       | `inputs.channel` (`nightly` → `staging`, `stable` → `prod`), including the Google Play upload         |
+| `infra.yml` `prod`                                                    | `prod` (`SOPS_AGE_KEY_PRODUCTION`)                                                                    |
+| `stable.yml` `preflight`                                              | `prod` (`SOPS_AGE_KEY_PRODUCTION`); it also reaches the `apps*.yml` workflows with `secrets: inherit` |
+| `ci.yml`                                                              | none                                                                                                  |
 
 GitHub secrets that remain besides the two age keys: `GITHUB_TOKEN`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (written by
 `infra/cloud/bootstrap`, read by `infra.yml` to open the state backend), `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (also written by the
-bootstrap: the public files bucket's token, read by `apps.yml`), `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`
+bootstrap: the public files bucket's token, read by `apps-publish.yml`), `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`
 (written by the bootstrap, read by `stable.yml`), and `DATABASE_URL` for `checks.yml`, only needed for template variants (pull requests
 never run the SOPS action). Two environments, usable only from `main`, hold what a single job may see: `workflows-app`
 (`WORKFLOWS_APP_ID`, `WORKFLOWS_APP_PRIVATE_KEY`) and `ai-workflows` (`OMNIROUTE_URL`, `OMNIROUTE_API_KEY`), both written by the
