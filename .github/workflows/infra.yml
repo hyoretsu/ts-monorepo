@@ -48,7 +48,7 @@ jobs:
               environment: staging
               age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
           - uses: ./.github/actions/setup-bun
-          - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1
+          - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2
             with:
               tofu_version: 1.10.x
       - parallel:
@@ -56,7 +56,7 @@ jobs:
           - run: bunx turbo run export --filter backend
           - run: tofu fmt -check -recursive
             working-directory: infra
-          - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+          - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
             with:
               role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
               aws-region: ${{ vars.AWS_REGION }}
@@ -114,13 +114,13 @@ jobs:
               environment: prod
               age-key: ${{ secrets.SOPS_AGE_KEY_PRODUCTION }}
           - uses: ./.github/actions/setup-bun
-          - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1
+          - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2
             with:
               tofu_version: 1.10.x
       - parallel:
           # Through Turbo so the SQL contract the export reads is produced first.
           - run: bunx turbo run export --filter backend
-          - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+          - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
             with:
               role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
               aws-region: ${{ vars.AWS_REGION }}
