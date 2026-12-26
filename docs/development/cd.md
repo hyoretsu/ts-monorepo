@@ -20,6 +20,7 @@ Delivery is split by trigger, so each run only contains what applies to it:
 | `apps.yml`               | called by `nightly.yml` and `stable.yml` (`channel`, `platform`, `publish`, `variants`, `sha`) | plan, native builds, GitHub release, updater mirror, Google Play; `sha` selects the commit to build (default: the caller's)                                         |
 | `infra.yml`              | pull request / push to `main` touching `infra/cloud/**` or the Lambda sources, manual          | OpenTofu `fmt`, `validate`, `plan` and `apply` of the webhook edge ([Infrastructure (OpenTofu)](#infrastructure-opentofu))                                          |
 | `grafana-dashboards.yml` | push to `main` / pull request touching the dashboards or `infra/cloud/grafana`, manual         | OpenTofu `plan` (and `apply` outside pull requests) of the Grafana dashboards ([Grafana dashboards](#grafana-dashboards-opentofu))                                  |
+| `prune-caches.yml`       | after each `nightly.yml` run on `main`, manual                                                 | deletes the Actions caches that newer ones replaced ([Build cost](#build-cost-runner-minutes))                                                                      |
 
 Each job family runs in its own reusable workflow, so the run page groups it under one collapsible entry: `build.yml` (Build), `check-types.yml`
 (Type-check), `tests.yml` (Tests) and `native-tests.yml` (Native tests), called by `checks.yml`, and `publish-images.yml` (Build images), called by `nightly.yml`.
@@ -309,6 +310,9 @@ GitHub bills Linux 1x, Windows 2x and macOS 10x. To spend the least:
 - **Nightly apps use a faster release profile** (`apps.yml`: thin LTO, 16 codegen units); stable keeps the smaller
   one of `Cargo.toml`. The Rust dependency caches hold the nightly profile and only nightly saves them; raise their
   `prefix-key` when that profile changes.
+- **Old Actions caches are deleted after each nightly run** (`prune-caches.yml`): the newest of each kind stays per
+  branch or open pull request, separately for each platform and variant. `bun run ci:caches` lists what would go,
+  `bun run ci:caches --apply` deletes it. In a new cache key, put a word between a variant's name and the hash.
 - Each build only bundles what is published; `CARGO_INCREMENTAL=0` keeps caches small.
 - Android also caches Gradle. CI cancels superseded PR runs (and build-only app
   dispatches; publishing runs are never cancelled), caches Playwright browsers and the

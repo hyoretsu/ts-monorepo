@@ -15,14 +15,13 @@ if (rootManifest.scripts?.["check:complexity"] && staged.some(complexityInput)) 
 	if (result.exitCode !== 0) process.exit(result.exitCode);
 }
 
-// The development stack scripts have their own project: the packages do not include `scripts/`.
+// The repository scripts have their own project: the packages do not include `scripts/`.
+const { include } = (await Bun.file("scripts/tsconfig.json").json()) as { include: string[] };
 if (
 	staged.some(
 		path =>
-			path === "scripts/dotenv-unquote.ts" ||
-			path === "scripts/secrets-env.ts" ||
 			path === "scripts/tsconfig.json" ||
-			path.startsWith("scripts/dev-"),
+			include.some(pattern => new Bun.Glob(`scripts/${pattern}`).match(path)),
 	)
 ) {
 	const check = Bun.spawnSync(["bun", "check", "--project", "scripts/tsconfig.json"], {
