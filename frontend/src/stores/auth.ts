@@ -20,7 +20,7 @@ export interface AuthState {
 		defaultUserName: string;
 	}) => Promise<void>;
 }
-export const useAuthStore = create<AuthState>(set => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
 	clearError: () => set({ error: null }),
 	error: null,
 	hydrated: false,
@@ -37,8 +37,9 @@ export const useAuthStore = create<AuthState>(set => ({
 	},
 	role: null,
 	setUser: user => {
-		reactQueryClient.clear();
-		set({ hydrated: true, isAuthenticated: !!user, role: null, user });
+		// Session refreshes of the same user keep the cache and the queries in flight.
+		if (get().user?.id !== user?.id) reactQueryClient.clear();
+		set({ hydrated: true, isAuthenticated: !!user, role: user?.role ?? null, user });
 	},
 	signIn: async ({ email, password, invalidCredentialsMessage }) => {
 		set({ error: null, isLoading: true });
@@ -48,8 +49,7 @@ export const useAuthStore = create<AuthState>(set => ({
 				set({ error: result.error.message || invalidCredentialsMessage });
 				return;
 			}
-			reactQueryClient.clear();
-			set({ hydrated: true, isAuthenticated: true, user: result.data.user });
+			get().setUser(result.data.user);
 		} catch {
 			set({ error: invalidCredentialsMessage });
 		} finally {
@@ -58,4 +58,4 @@ export const useAuthStore = create<AuthState>(set => ({
 	},
 	user: null,
 }));
-export const isAdmin = (role: string | null | undefined) => role === "ADMIN";
+export const isAdmin = (role: string | null | undefined) => role === "admin";
