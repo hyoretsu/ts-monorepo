@@ -134,7 +134,7 @@ Each cache scope has a generation number. Invalidating increments it, and a Lua 
 A small Lambda verifies the signature, queues the request in SQS and answers `200` only once it is stored. The worker verifies it again and deletes only what it handled or can never handle. A Cloudflare Worker keeps the public URL stable.
 
 - **Why it helps:** deliveries wait in the queue while your API or database is down, and write access to the queue does not bypass authentication.
-- **Limits:** optional, and it ships with no sources registered. Handlers must be idempotent. Messages with an unknown source or bad signature are deleted silently, so keep the secrets in sync.
+- **Limits:** optional, and it ships with no sources registered. Handlers must be idempotent. Messages with an unknown source or bad signature end up in the dead-letter queue.
 - **Source:** [`webhooks.ts`](backend/src/lambda/webhooks.ts), [`WebhookQueueConsumer.ts`](backend/src/modules/webhooks/infra/WebhookQueueConsumer.ts), [guide](docs/development/webhook-edge.md)
 
 ### Retries that stay with the consumer that failed
@@ -142,7 +142,7 @@ A small Lambda verifies the signature, queues the request in SQS and answers `20
 Every consumer has its own main, retry and dead-letter queues. A failed message is republished with a broker confirm before the original is acknowledged.
 
 - **Why it helps:** other subscribers do not see the message twice, and a crash between the two steps does not lose it.
-- **Limits:** the delay is fixed, not exponential. Add your queues to the declared topology.
+- **Limits:** the delay is fixed, not exponential. Declare your queues in one registry.
 - **Source:** [`RabbitMqBroker.ts`](backend/src/shared/infra/broker/RabbitMqBroker.ts)
 
 ### A circuit breaker shared by every worker
@@ -402,7 +402,8 @@ bun run test
 - **Replace the owner-specific values:** SOPS recipients, `CODEOWNERS`, `IMAGE_REPOSITORY` in `compose.production.yaml`, the image names and repository URL in `infra/kubernetes`, and the hostnames in `compose.yaml`.
 - **Fill in the CI settings:** `VITE_API_URL` and `VITE_APP_URL` are empty in `.github/vars`, so app builds fail until you set them for both environments.
 - **Create the release app:** `bun run infra:bootstrap apps` sets up the GitHub App that may push releases to the protected `main`.
-- **Set your own auth secret:** `BETTER_AUTH_SECRETS` falls back to a public development value if it is missing.
+- **Set your own auth secret:** in production the API refuses to start while `BETTER_AUTH_SECRETS` is missing or still the public development value.
+- **Set `TRUSTED_PROXIES` to your proxy's network:** otherwise all users behind the proxy share one sign-in rate limit.
 - **Review the external CI actions:** some workflows use `hyoretsu/gh-actions` at `@main`.
 - **Expect scaffolding in places:** permissions, storage and database seeding are starting points, and the cloud and Kubernetes setup needs your own accounts.
 
