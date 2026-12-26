@@ -137,7 +137,8 @@ export async function prepareVariant(variant: VariantBranding | null) {
 		html = html.replace("</head>", '<link rel="stylesheet" href="/branding/theme.css" /></head>');
 		if (mobile)
 			html = html.replace(
-				'<link rel="icon" type="image/svg+xml" href="/vite.svg" />',
+				// Matched by relation: the commit hooks may reorder the attributes of the default page.
+				/<link\b[^>]*\brel="icon"[^>]*>/,
 				'<link rel="icon" type="image/png" href="/branding/favicon.png" />',
 			);
 		const branding = {

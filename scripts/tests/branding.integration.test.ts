@@ -41,6 +41,10 @@ test("disposable branding switching", async () => {
 			await readFile(new URL("../../frontend/src-tauri/tauri.conf.json", import.meta.url), "utf8"),
 			/com.example.alpha/,
 		);
+		assert.match(
+			await readFile(new URL("../../frontend/index.html", import.meta.url), "utf8"),
+			/<link href="\/branding\/favicon\.png" rel="icon" type="image\/png" \/>/,
+		);
 		await mkdir(new URL("../../frontend/public/.well-known", import.meta.url), { recursive: true });
 		await writeFile(
 			new URL("../../frontend/public/.well-known/assetlinks.json", import.meta.url),
@@ -70,6 +74,8 @@ test("disposable branding switching", async () => {
 			"theme.css",
 		]);
 		const before = await readFile(new URL("../../frontend/index.html", import.meta.url), "utf8");
+		// The web image reads its API URL from /config.js, which must run before the app.
+		assert.match(before, /<script src="\/config\.js"><\/script>[\s\S]*src="\/src\/main\.tsx"/);
 		await assert.rejects(prepareVariant({ ...base, apiUrl: "file:///bad" }));
 		assert.equal(await readFile(new URL("../../frontend/index.html", import.meta.url), "utf8"), before);
 		await prepareVariant(null);
