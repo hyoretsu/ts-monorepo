@@ -4,6 +4,10 @@ on:
   pull_request:
   # Called by nightly.yml for every main push: the same checks gate publishing, so nothing is tested twice.
   workflow_call:
+    secrets:
+      DATABASE_URL:
+        description: Database that template variants read their branding from; the default brand needs none.
+        required: false
     outputs:
       tasks:
         description: Affected packages per task, diffed against the last successful nightly run.
@@ -54,19 +58,17 @@ jobs:
         run: bun scripts/variant-matrix.ts
 
       # Pushes diff against the last commit the nightly pipeline completed for, not just the previous push: runs
-      # superseded while queued would otherwise lose their changes. No usable base (first run, rewritten
-      # history) plans every package. `GITHUB_WORKFLOW` is the caller's name here, so the file is named.
+      # superseded while queued, or that failed, would otherwise lose their changes. No usable base (no successful run
+      # yet, rewritten history) plans every package. `GITHUB_WORKFLOW` is the caller's name here, so the file is named.
       - name: Resolve diff base
         id: base
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EVENT_BEFORE: ${{ github.event.before }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           base=$PR_BASE
           if [ -z "$base" ]; then
             base=$(gh run list --workflow nightly.yml --branch "$GITHUB_REF_NAME" --event push --status success --limit 1 --json headSha --jq '.[0].headSha // empty' || true)
-            base=${base:-$EVENT_BEFORE}
             if [ -n "$base" ] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
               base=
             fi
@@ -101,7 +103,8 @@ jobs:
     needs: detect
     if: ${{ (needs.detect.outputs.build-packages != '[]') || (github.event_name == 'pull_request' && needs.detect.outputs.frontend == 'true') }}
     uses: ./.github/workflows/build.yml
-    secrets: inherit
+    secrets:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
     with:
       build-packages: ${{ needs.detect.outputs.build-packages }}
       variants: ${{ needs.detect.outputs.variants }}
@@ -118,7 +121,8 @@ jobs:
     needs: detect
     if: ${{ fromJSON(needs.detect.outputs.tasks)['check-types'][0] }}
     uses: ./.github/workflows/check-types.yml
-    secrets: inherit
+    secrets:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
     with:
       variants: ${{ needs.detect.outputs.variants }}
       tasks: ${{ needs.detect.outputs.tasks }}
@@ -128,7 +132,8 @@ jobs:
     needs: detect
     if: ${{ (needs.detect.outputs.tests != '[]') || (contains(fromJSON(needs.detect.outputs.tasks)['test:e2e'], 'frontend')) }}
     uses: ./.github/workflows/tests.yml
-    secrets: inherit
+    secrets:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
     with:
       tests: ${{ needs.detect.outputs.tests }}
       variants: ${{ needs.detect.outputs.variants }}

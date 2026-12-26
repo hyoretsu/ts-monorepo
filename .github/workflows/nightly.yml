@@ -51,6 +51,8 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/ci.yml
+    secrets:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
   # ---- Images ----
 
@@ -111,8 +113,6 @@ jobs:
           else
             git push origin "$GITHUB_SHA:refs/heads/staging"
           fi
-
-  # A version tag never rebuilds images: it promotes the exact images main already built and CI-verified.
 
   # Nightly apps: main pushes that affected the frontend, or a manual build-only dispatch (artifacts only).
   apps:
