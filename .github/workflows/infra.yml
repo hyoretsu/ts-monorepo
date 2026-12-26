@@ -27,6 +27,8 @@ concurrency:
 
 jobs:
   staging:
+    # Fork pull requests get neither secrets nor an OIDC token, so there is nothing to decrypt, assume or plan against.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: ${{ github.event_name == 'pull_request' && 'infra-plan' || 'infra-staging' }}
@@ -40,8 +42,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Load SOPS secrets
-        # Fork pull requests get no secrets, so there is no key to decrypt with.
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: ./.github/actions/sops-env
         with:
           environment: staging
@@ -50,8 +50,8 @@ jobs:
       - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1
         with:
           tofu_version: 1.10.x
-      - run: bun run export
-        working-directory: backend
+      # Through Turbo so the SQL contract the export reads is produced first.
+      - run: bunx turbo run export --filter backend
       - run: tofu fmt -check -recursive
         working-directory: infra
       - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
@@ -112,8 +112,8 @@ jobs:
       - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1
         with:
           tofu_version: 1.10.x
-      - run: bun run export
-        working-directory: backend
+      # Through Turbo so the SQL contract the export reads is produced first.
+      - run: bunx turbo run export --filter backend
       - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
         with:
           role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
