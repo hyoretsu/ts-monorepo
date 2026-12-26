@@ -72,8 +72,9 @@
 			"outputs": ["src/generated/**"],
 		},
 		"migrate:deploy": {
-			"env": ["DATABASE_URL", "DATABASE_TEST_URL"],
-			"inputs": ["src/migrations/**"],
+			"cache": false,
+			"dependsOn": ["export"],
+			"env": ["DATABASE_URL"],
 			"outputLogs": "new-only",
 		},
 		// The contract this type-check reads is emitted by the package's own export.
@@ -82,6 +83,12 @@
 			"dependsOn": ["^export", "generate", "variant:prepare", "export"],
 			"inputs": ["$TURBO_DEFAULT$", "tsconfig*.json"],
 			"outputLogs": "new-only",
+		},
+		// Reads only the contract source, so it is the one export that is safe to cache.
+		"sql#export": {
+			"inputs": ["src/contract.prisma", "prisma.config.ts", "scripts/generate-typebox.ts"],
+			"outputLogs": "new-only",
+			"outputs": ["out/**"],
 		},
 		"test": {
 			"dependsOn": ["test:integration", "test:e2e"],
