@@ -4,10 +4,13 @@ import { t, type UnwrapSchema } from "elysia";
 import { NodeEnv } from "@/shared/types";
 
 const defaultPort = "3333";
-const port = (process.env.PORT ?? defaultPort) as string;
+const port = (process.env.PORT || defaultPort) as string;
 
 const defaultApiUrl = `http://localhost:${port}`;
-const apiUrl = (process.env.API_URL ?? defaultApiUrl) as string;
+const apiUrl = (process.env.API_URL || defaultApiUrl) as string;
+
+const defaultAppUrl = "http://localhost:5173";
+const appUrl = (process.env.APP_URL || defaultAppUrl) as string;
 
 export const envSchema = t.Object({
 	API_URL: t.String({
@@ -15,20 +18,14 @@ export const envSchema = t.Object({
 		format: "uri",
 	}),
 	APP_URL: t.String({
-		default: "http://localhost:3000",
+		default: defaultAppUrl,
 		format: "uri",
 	}),
 	BETTER_AUTH_SECRETS: t.String({
 		default: "1:local-template-development-secret-change-before-production",
 	}),
 	BETTER_AUTH_URL: t.String({ default: `${apiUrl}` }),
-	CORS_WHITELIST: t.String({ default: "*" }),
-	DATABASE_TEST_URL: t.Optional(
-		t.String({
-			default: "postgresql://postgres:password@localhost:5432/template_test",
-			format: "uri",
-		}),
-	),
+	CORS_WHITELIST: t.String({ default: appUrl.replace(/\/+$/, "") }),
 	DATABASE_URL: t.String({
 		default: "postgresql://postgres:password@localhost:5432/template",
 		format: "uri",
@@ -73,4 +70,6 @@ declare global {
 	}
 }
 
+// Deployment secrets list every key, so an optional variable left blank arrives as "": treat it as unset, like sops-run.
+for (const key of Object.keys(envSchema.properties)) if (process.env[key] === "") delete process.env[key];
 Object.assign(process.env, Value.Default(envSchema, process.env));
