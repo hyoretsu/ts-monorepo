@@ -5,7 +5,12 @@
 			"capabilities": [
 				{
 					"identifier": "main-capability",
-					"permissions": ["core:default", "deep-link:default", "opener:default"],
+					"permissions": [
+						"core:default",
+						"deep-link:default",
+						"opener:default",
+						"site-update:default"
+					],
 					"windows": ["main"]
 				},
 				{
