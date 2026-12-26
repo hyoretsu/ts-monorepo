@@ -11,6 +11,7 @@ output = Path("release-assets")
 output.mkdir()
 records = []
 manifests = {}
+identifiers = {}
 for item in matrix:
     artifact = Path("downloaded") / f"app-{item['platform']}{item['variant']['suffix']}"
     metadata = json.loads((artifact / "metadata.json").read_text())
@@ -20,6 +21,12 @@ for item in matrix:
         raise ValueError(f"Mismatched artifact metadata: {artifact}")
     if item["platform"] == "android" and not metadata["signed"]:
         raise ValueError("Cannot publish an unsigned Android release")
+    # One Google Play listing per package identifier: two variants sharing it would overwrite each other.
+    if item["platform"] == "android" and (identifier := metadata.get("identifier")):
+        slug = item["variant"]["slug"]
+        if identifiers.setdefault(identifier, slug) != slug:
+            raise ValueError(f"Two variants share the Android identifier {identifier}: "
+                             f"{identifiers[identifier] or 'default'} and {slug or 'default'}")
     files = list((artifact / "release").iterdir())
     if not files:
         raise ValueError(f"Empty artifact: {artifact}")
