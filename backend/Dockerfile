@@ -34,12 +34,10 @@ RUN --mount=type=secret,id=DATABASE_URL,env=DATABASE_URL bunx turbo -F backend b
 
 FROM oven/bun:1.4.4 AS runtime
 
+# Selects secure cookies, the production namespace and the startup check of the auth secret.
 ENV NODE_ENV=production
 
 WORKDIR /app
-
-# Selects secure cookies, the production namespace and the startup check of the auth secret.
-ENV NODE_ENV=production
 
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/backend/node_modules ./backend/node_modules
