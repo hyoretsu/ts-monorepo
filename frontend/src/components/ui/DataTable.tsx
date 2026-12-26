@@ -1,14 +1,19 @@
-import type { ComponentPropsWithoutRef, ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { ScrollArea } from "@/components/ui/ScrollArea";
 import { cn } from "@/lib/utils";
 
-interface DataTableProps extends ComponentPropsWithoutRef<"div"> {
+interface DataTableProps extends ComponentProps<typeof ScrollArea> {
 	children: ReactNode;
 }
 
 export function DataTable({ children, className, ...props }: DataTableProps) {
 	return (
-		<div className={cn("overflow-x-auto rounded-lg border border-border bg-card", className)} {...props}>
+		<ScrollArea
+			className={cn("border-border bg-card rounded-lg border", className)}
+			horizontalScrollbar
+			{...props}
+		>
 			<table className="w-full min-w-[720px] text-sm">{children}</table>
-		</div>
+		</ScrollArea>
 	);
 }
