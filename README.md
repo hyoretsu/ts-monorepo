@@ -64,6 +64,14 @@ More in the [continuous delivery guide](docs/development/cd.md).
 
 ## Native apps
 
+### Small updates that skip the installer
+
+When only the web part of a release changed, installed apps on Android, iOS and desktop download just the changed files in the background and use them from the next launch. A fingerprint of the native code decides whether that is safe; if it differs, the full updaters below run instead. The file list is signed, and a site that fails to start twice is dropped for the previous one.
+
+- **Why it helps:** releases without native changes become a small download with no install prompt, and a broken one undoes itself.
+- **Limits:** active only in builds with the updater signing keys. Any change to native code means a full update for everyone.
+- **Source:** [`site-update` plugin](frontend/src-tauri/plugins/site-update), [`site-update.py`](.github/scripts/site-update.py)
+
 ### Android self-updates that wait for the user to leave
 
 A custom Tauri plugin downloads the APK for the device and verifies its SHA-256, package name and version code. On Android 12+, once installs are allowed, it stages the APK and commits it after about five minutes in the background. Reopening the app cancels the pending install, and a build Android refuses is offered in a banner instead.
