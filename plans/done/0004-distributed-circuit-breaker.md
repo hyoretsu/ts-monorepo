@@ -9,6 +9,6 @@ O template usa Bun Redis mas não oferece proteção distribuída e configuráve
 - [x] Implementar janela móvel, limiares, cooldown, uma sonda half-open cercada e classificação explícita por serviço/operação.
 - [x] Usar chaves `serviceKey` com scripts Redis atômicos e falha fechada quando o armazenamento estiver indisponível.
 - [x] Expor inspeção, eventos de transição e documentação sem retry automático de mutações.
-- [ ] Concluir hooks e integração no branch main sem alterar WIP. Sete testes de integração passaram em Redis local isolado; o runner completo não iniciou porque a imagem Docker `redis:7-alpine` não está disponível.
+- [x] Concluir hooks e integração no branch main sem alterar WIP. Os testes do breaker passaram no runner descartável completo (`bun run test:integration` do backend: 37 testes, contêineres locais) em 2026-12-25.
 
 Nenhuma infraestrutura remota ou publicação está autorizada.
