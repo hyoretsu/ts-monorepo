@@ -28,7 +28,8 @@ export function useRouteDismissableOpen(
 	useLayoutEffect(() => {
 		if (!router || !isOpen) return;
 		return router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
-			if (toLocation.pathname === fromLocation?.pathname) return;
+			// The first load has no origin: a dialog opened by a direct link must survive it.
+			if (!fromLocation || toLocation.pathname === fromLocation.pathname) return;
 			// Remove portals before Activity hides the screen and suspends its effects.
 			flushSync(() => changeOpen(false));
 		});
