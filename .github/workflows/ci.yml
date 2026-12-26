@@ -126,16 +126,17 @@ jobs:
       AGE_SHA256: 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/setup-bun
-        with:
-          ignore-scripts: "true"
-      # The SOPS suites skip themselves without `sops` and `age-keygen`.
-      - uses: ./.github/actions/setup-sops
-      - name: Install age
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/age.tar.gz" "https://github.com/FiloSottile/age/releases/download/${AGE_VERSION}/age-${AGE_VERSION}-linux-amd64.tar.gz"
-          echo "$AGE_SHA256  $RUNNER_TEMP/age.tar.gz" | sha256sum -c
-          tar -xzf "$RUNNER_TEMP/age.tar.gz" -C "$RUNNER_TEMP" --strip-components=1 age/age age/age-keygen
+      - parallel:
+          - uses: ./.github/actions/setup-bun
+            with:
+              ignore-scripts: "true"
+          # The SOPS suites skip themselves without `sops` and `age-keygen`.
+          - uses: ./.github/actions/setup-sops
+          - name: Install age
+            run: |
+              curl -fsSL -o "$RUNNER_TEMP/age.tar.gz" "https://github.com/FiloSottile/age/releases/download/${AGE_VERSION}/age-${AGE_VERSION}-linux-amd64.tar.gz"
+              echo "$AGE_SHA256  $RUNNER_TEMP/age.tar.gz" | sha256sum -c
+              tar -xzf "$RUNNER_TEMP/age.tar.gz" -C "$RUNNER_TEMP" --strip-components=1 age/age age/age-keygen
       - name: Run the script tests
         run: bun run test:scripts
 

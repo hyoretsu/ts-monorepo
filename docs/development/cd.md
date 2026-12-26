@@ -24,6 +24,12 @@ Delivery is split by trigger, so each run only contains what applies to it:
 Each job family runs in its own reusable workflow, so the run page groups it under one collapsible entry: `build.yml` (Build), `check-types.yml`
 (Type-check) and `tests.yml` (Tests), called by `ci.yml`, and `publish-images.yml` (Publish images), called by `nightly.yml`.
 
+Independent steps inside a job run concurrently: `parallel` for a self-contained group, `background` with `wait`/`wait-all` when a
+chain has to overlap others. Outputs and environment changes of a background step (the SOPS secrets included) exist only after the
+wait, and composite actions cannot use these keywords internally, though a whole one can run in the background. Never run two local
+composite actions that use the same third-party action at the same time: each downloads it when it starts, and the downloads collide.
+Branding stays after the wait, because a variant reads it from the database whose address is one of those secrets.
+
 `nightly.yml` runs CI first and publishes only if it passes (CI is called as a reusable workflow, so the checks run once per commit):
 
 | Channel | Trigger                                         | Images                                                                        | Apps                                                        | Google Play        |

@@ -41,23 +41,25 @@ jobs:
       AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Load SOPS secrets
-        uses: ./.github/actions/sops-env
-        with:
-          environment: staging
-          age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
-      - uses: ./.github/actions/setup-bun
-      - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1
-        with:
-          tofu_version: 1.10.x
-      # Through Turbo so the SQL contract the export reads is produced first.
-      - run: bunx turbo run export --filter backend
-      - run: tofu fmt -check -recursive
-        working-directory: infra
-      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
-        with:
-          role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+      - parallel:
+          - name: Load SOPS secrets
+            uses: ./.github/actions/sops-env
+            with:
+              environment: staging
+              age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
+          - uses: ./.github/actions/setup-bun
+          - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1
+            with:
+              tofu_version: 1.10.x
+      - parallel:
+          # Through Turbo so the SQL contract the export reads is produced first.
+          - run: bunx turbo run export --filter backend
+          - run: tofu fmt -check -recursive
+            working-directory: infra
+          - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+            with:
+              role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
+              aws-region: ${{ vars.AWS_REGION }}
       - name: Init
         working-directory: infra/cloud/envs/staging
         env:
@@ -105,21 +107,23 @@ jobs:
       AWS_ENDPOINT_URL_S3: ${{ vars.R2_ENDPOINT }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Load SOPS secrets
-        uses: ./.github/actions/sops-env
-        with:
-          environment: prod
-          age-key: ${{ secrets.SOPS_AGE_KEY_PRODUCTION }}
-      - uses: ./.github/actions/setup-bun
-      - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1
-        with:
-          tofu_version: 1.10.x
-      # Through Turbo so the SQL contract the export reads is produced first.
-      - run: bunx turbo run export --filter backend
-      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
-        with:
-          role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+      - parallel:
+          - name: Load SOPS secrets
+            uses: ./.github/actions/sops-env
+            with:
+              environment: prod
+              age-key: ${{ secrets.SOPS_AGE_KEY_PRODUCTION }}
+          - uses: ./.github/actions/setup-bun
+          - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1
+            with:
+              tofu_version: 1.10.x
+      - parallel:
+          # Through Turbo so the SQL contract the export reads is produced first.
+          - run: bunx turbo run export --filter backend
+          - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+            with:
+              role-to-assume: ${{ vars.INFRA_ROLE_ARN }}
+              aws-region: ${{ vars.AWS_REGION }}
       - name: Init
         working-directory: infra/cloud/envs/prod
         env:
