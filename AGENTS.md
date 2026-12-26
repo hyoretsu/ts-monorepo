@@ -30,6 +30,8 @@ When running on the user's machine, never perform an action whose effect leaves 
 
 Local work is fine: edit files, run local builds/tests, commit locally. Downloading container images with `docker pull` for disposable local test infrastructure is also allowed without asking for confirmation. This permission covers image downloads only; the other external operations listed above still require explicit authorization. If a task needs to cross any other boundary, describe the exact command and ask first.
 
+- **Local-state OpenTofu:** when changing an OpenTofu configuration whose state file (`terraform.tfstate`) is tracked in Git, apply it (using the project's wrapper script if one exists, otherwise `tofu apply`) and include the updated state file in the same commit. This is an explicit exception to the Local boundary rule above; remote-state configurations (e.g. S3/R2 backends applied by CI) remain subject to the Local boundary.
+
 Cloud/remote sessions have an ephemeral container and cannot rely on the user pushing: follow the environment's own instructions (push the designated branch, open a draft PR). Never run migrations against a remote/shared database from any session without explicit authorization.
 
 ## Parallel work
