@@ -15,7 +15,7 @@ function getFormatter(locale: string, currency: string): Intl.NumberFormat {
 	return formatter;
 }
 
-export function formatMoney(amount: number, locale = "pt-BR", currency = "BRL"): string {
+export function formatMoney(amount: number, locale = "en-US", currency = "USD"): string {
 	return getFormatter(locale, currency).format(amount);
 }
 
@@ -23,7 +23,7 @@ export function formatOdd(odd: number): string {
 	return odd.toFixed(2);
 }
 
-export function formatPercent(value: number, locale = "pt-BR"): string {
+export function formatPercent(value: number, locale = "en-US"): string {
 	return new Intl.NumberFormat(locale, {
 		maximumFractionDigits: 1,
 		minimumFractionDigits: 0,
