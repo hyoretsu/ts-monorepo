@@ -77,6 +77,19 @@ variable "protect_default_branch" {
   default     = true
 }
 
+variable "release_app_id" {
+  type        = number
+  description = "Numeric id of the GitHub App (installed on this repository with Contents: write) whose token the stable release job uses to push to the protected default branch; it becomes a ruleset bypass actor. `bun run infra:bootstrap apps` creates the app and stores this value (docs/development/cd.md). Null leaves the release job without a bypass."
+  default     = null
+}
+
+variable "release_app_private_key" {
+  type        = string
+  description = "Private key (PEM, base64) of that app; with the id it becomes the Actions secrets RELEASE_APP_ID and RELEASE_APP_PRIVATE_KEY. Null leaves those secrets unmanaged."
+  default     = null
+  sensitive   = true
+}
+
 variable "prod_reviewer_ids" {
   type        = list(number)
   description = "GitHub user ids that approve `infra-prod` runs."
@@ -489,9 +502,27 @@ resource "github_repository_environment" "prod" {
   }
 }
 
+locals {
+  release_app = nonsensitive(var.release_app_id != null && var.release_app_private_key != null)
+}
+
+resource "github_actions_secret" "release_app_id" {
+  count       = local.release_app ? 1 : 0
+  repository  = var.github_repository
+  secret_name = "RELEASE_APP_ID"
+  value       = tostring(var.release_app_id)
+}
+
+resource "github_actions_secret" "release_app_private_key" {
+  count       = local.release_app ? 1 : 0
+  repository  = var.github_repository
+  secret_name = "RELEASE_APP_PRIVATE_KEY"
+  value       = base64decode(var.release_app_private_key)
+}
+
 # Anyone who can change `.sops.yaml`, `*.enc.*`, workflows or infra reaches the secrets, so those paths need the Code Owners'
-# review (.github/CODEOWNERS). Repository admins (the maintainer) and the GitHub Actions app (the release job pushes the version
-# commit and tag) bypass the pull request requirement; everyone else goes through a reviewed pull request.
+# review (.github/CODEOWNERS). Repository admins (the maintainer) and the release GitHub App bypass the pull request
+# requirement; everyone else goes through a reviewed pull request.
 resource "github_repository_ruleset" "default_branch" {
   count       = var.protect_default_branch ? 1 : 0
   name        = "protect-default-branch"
@@ -512,10 +543,15 @@ resource "github_repository_ruleset" "default_branch" {
     bypass_mode = "always"
   }
 
-  bypass_actors {
-    actor_id    = 15368 # the GitHub Actions app
-    actor_type  = "Integration"
-    bypass_mode = "always"
+  # The release job (.github/workflows/stable.yml) pushes the version commit with a token of this GitHub App; GitHub does not accept
+  # the built-in GitHub Actions app as a bypass actor.
+  dynamic "bypass_actors" {
+    for_each = var.release_app_id == null ? [] : [var.release_app_id]
+    content {
+      actor_id    = bypass_actors.value
+      actor_type  = "Integration"
+      bypass_mode = "always"
+    }
   }
 
   rules {

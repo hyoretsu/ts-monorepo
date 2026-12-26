@@ -34,7 +34,8 @@ The shipped key names:
   `TAURI_SIGNING_PRIVATE_KEY[_PASSWORD]`, `DATABASE_URL`, `GRAFANA_TOKEN`
   and `WEBHOOK_SECRET` (read by `infra.yml` as `TF_VAR_webhook_secret`).
 - `infra/cloud/bootstrap.enc.env`: `CLOUDFLARE_API_TOKEN`, `GITHUB_TOKEN`, `TF_SECRET`, `TF_VAR_cloudflare_account_id`,
-  `TF_VAR_prod_reviewer_ids`.
+  `TF_VAR_prod_reviewer_ids`. Add `TF_VAR_base_domain` (required) with `sops`; `bun run infra:bootstrap apps` adds
+  `TF_VAR_release_app_id` and `TF_VAR_release_app_private_key`.
 
 A key that lives in a `dev.enc.env` is not repeated in that package's `.env.example`, which keeps only per-person variables.
 Empty values are ignored by `sops-run` and by `.github/actions/sops-env`, so the shipped files change no behavior until filled.
@@ -250,9 +251,11 @@ Which workflow loads which environment:
 | `nightly.yml` images, `grafana-dashboards.yml`, `infra.yml` `staging` | `staging` (`SOPS_AGE_KEY_STAGING`)                                                            |
 | `apps.yml`                                                            | `inputs.channel` (`nightly` → `staging`, `stable` → `prod`), including the Google Play upload |
 | `infra.yml` `prod`                                                    | `prod` (`SOPS_AGE_KEY_PRODUCTION`)                                                            |
-| `stable.yml`, `ci.yml`                                                | none directly (`stable.yml` reaches `apps.yml` with `secrets: inherit`)                       |
+| `stable.yml` `preflight`                                              | `prod` (`SOPS_AGE_KEY_PRODUCTION`); it also reaches `apps.yml` with `secrets: inherit`        |
+| `ci.yml`                                                              | none                                                                                          |
 
 GitHub secrets that remain besides the two age keys: `GITHUB_TOKEN`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (written by
 `infra/cloud/bootstrap`, read by `infra.yml` to open the state backend), `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (also written by the
-bootstrap: the public files bucket's token, read by `apps.yml`), and `DATABASE_URL` for `ci.yml` (pull requests never
-run the SOPS action).
+bootstrap: the public files bucket's token, read by `apps.yml`), `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`
+(written by the bootstrap, read by `stable.yml`), and `DATABASE_URL` for `ci.yml`, only needed for template variants (pull requests
+never run the SOPS action).

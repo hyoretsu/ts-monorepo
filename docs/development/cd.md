@@ -466,8 +466,15 @@ it creates the role that a workflow would assume. The role and environments are 
     the step never prints them. Back the key files up, and give the cluster operator both (`secrets.md`, Kubernetes).
 
     The module also creates the ruleset `protect-default-branch` (`protect_default_branch`, default true): the default branch needs
-    an approving review, Code Owners included (`.github/CODEOWNERS`), with the repository admin role and the GitHub Actions app
-    (the stable release job pushes the version commit and tag) allowed to bypass.
+    an approving review, Code Owners included (`.github/CODEOWNERS`), with the repository admin role and the release GitHub App allowed
+    to bypass. The stable release job pushes the version commit and tag with that app's token, because GitHub rejects the built-in
+    GitHub Actions app as a bypass actor.
+
+    <a id="github-apps"></a>**Release app.** GitHub has no API to create it, so OpenTofu cannot either. `bun run infra:bootstrap apps`
+    does all but the click: it prints a local address where you confirm the app (`<repo>-release`, Contents: write) on GitHub, stores
+    its id and private key encrypted in `infra/cloud/bootstrap.enc.env` and waits until you install it on this repository only. Run
+    `apply` afterwards: it creates the secrets `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY` and the ruleset bypass. Then commit
+    `bootstrap.enc.env` and the state. Without the app, a release can only push where the ruleset does not exist.
 
     `scripts/bootstrap.ts` runs `tofu` inside `infra/cloud/bootstrap` through `scripts/with-secrets.ts`; `plan`, `import`, `output`
     and any other `tofu` subcommand pass through (`bun run infra:bootstrap plan`). Confirm the account with
@@ -482,8 +489,7 @@ it creates the role that a workflow would assume. The role and environments are 
     (limited to `<name_prefix>-*` SQS, Lambda, IAM roles, policies and worker users, logs and alarms; adjust its policy to what the repository's infra workflow manages), the
     environments `infra-plan`, `infra-staging`, `infra-prod` (reviewers on prod), a second scoped Cloudflare token for CI (secret
     `CLOUDFLARE_API_TOKEN`, see [Webhook edge and its stable domain](#webhook-edge-and-its-stable-domain)) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`,
-    `R2_ENDPOINT`, `TOFU_STATE_BUCKET`, `S3_BUCKET`, `S3_ENDPOINT`, `VITE_CDN_URL`, `CLOUDFLARE_ACCOUNT_ID`, `BASE_DOMAIN`. The `github_repository` and `name_prefix` variables default to this repository; set them
-    (or copy the module) for another one.
+    `R2_ENDPOINT`, `TOFU_STATE_BUCKET`, `S3_BUCKET`, `S3_ENDPOINT`, `VITE_CDN_URL`, `CLOUDFLARE_ACCOUNT_ID`, `BASE_DOMAIN`. `github_owner`, `github_repository` and `name_prefix` come from the `origin` remote; set the `TF_VAR_*` to override them.
 
     The bootstrap state is encrypted by OpenTofu itself (`encryption` block, AES-GCM with a key derived from the passphrase in
     `TF_SECRET`, expanded into `TF_ENCRYPTION`; `enforced = true` rejects a plaintext state). Commit

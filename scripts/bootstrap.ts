@@ -8,6 +8,7 @@
  *   apply   tofu apply: creates everything, including the account-wide OIDC provider and R2 state bucket (first repository)
  *   adopt   tofu apply -var adopt_account=true: imports the account-wide objects that already exist, then applies the rest
  *   keys    only the SOPS key step below
+ *   apps    create the GitHub App the stable release pushes with, confirming it in the browser (scripts/github-apps.ts); then `apply`
  *   <other> passed to tofu untouched (`import`, `state list`, `output`, ...)
  *
  * `plan`, `apply`, `adopt`, `destroy`, `import` and `refresh` run `tofu init` first, so providers added by a change (or still
@@ -20,6 +21,8 @@
  * `TF_SECRET` (state passphrase), `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN` come from `infra/cloud/bootstrap.enc.env`, the
  * machine environment or `.env`, in that order (scripts/with-secrets.ts). Variables go through OpenTofu's own
  * `TF_VAR_<name>` (e.g. `TF_VAR_cloudflare_account_id`, `TF_VAR_prod_reviewer_ids='[123]'`), which can live in that same SOPS file.
+ * `TF_VAR_github_owner`, `TF_VAR_github_repository` and `TF_VAR_name_prefix` (the repository name) come from the `origin` remote
+ * unless already set.
  * AWS credentials: used as they are when `AWS_ACCESS_KEY_ID` is set, otherwise exported from the `tofu` profile (asks the MFA code).
  */
 import { resolve } from "node:path";
@@ -29,9 +32,18 @@ const [command, ...rest] = process.argv.slice(2);
 
 if (!command || command === "--help" || command === "-h") {
 	console.error(
-		"Usage: bun scripts/bootstrap.ts <init|plan|apply|adopt|tofu-subcommand...> [tofu args...]",
+		"Usage: bun scripts/bootstrap.ts <init|plan|apply|adopt|keys|apps|tofu-subcommand...> [tofu args...]",
 	);
 	process.exit(command ? 0 : 2);
+}
+
+if (command === "apps") {
+	const { exited } = Bun.spawn(["bun", resolve(root, "scripts/github-apps.ts"), ...rest], {
+		stderr: "inherit",
+		stdin: "inherit",
+		stdout: "inherit",
+	});
+	process.exit(await exited);
 }
 
 const skipKeys = rest.includes("--no-keys");
@@ -62,6 +74,15 @@ if (command !== "keys" && !env.AWS_ACCESS_KEY_ID) {
 		if (match) env[match[1] as string] = match[2];
 	}
 	env.AWS_PROFILE = undefined;
+}
+
+// The repository the bootstrap manages is the one this checkout points at, so nobody has to repeat it as a variable.
+const remote = Bun.spawnSync(["git", "-C", root, "remote", "get-url", "origin"]).stdout.toString().trim();
+const repo = /[:/]([^/:]+)\/([^/]+?)(?:\.git)?$/.exec(remote);
+if (repo) {
+	env.TF_VAR_github_owner ??= repo[1];
+	env.TF_VAR_github_repository ??= repo[2];
+	env.TF_VAR_name_prefix ??= repo[2];
 }
 
 const withSecrets = (...cmd: string[]) => [
