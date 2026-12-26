@@ -35,7 +35,7 @@ Only affected services are built. The others get the new commit's tag by retaggi
 
 - **Why it helps:** you get affected-only builds without commits that have images for only some services. Pushes that GitHub collapses while a run is queued are still picked up.
 - **Limits:** each service needs one initial `nightly` image.
-- **Source:** [`plan-cd.py`](.github/scripts/plan-cd.py), [`publish-images.yml`](.github/workflows/publish-images.yml), [`ci.yml`](.github/workflows/ci.yml)
+- **Source:** [`plan-cd.py`](.github/scripts/plan-cd.py), [`images.yml`](.github/workflows/images.yml), [`ci.yml`](.github/workflows/ci.yml)
 
 ### Nightlies that graduate to stable
 

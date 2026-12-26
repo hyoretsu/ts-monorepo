@@ -1,0 +1,100 @@
+name: Images
+
+# Image builds of one commit, called by nightly.yml alongside CI. The images are pushed without any tag: nothing can pull them by
+# name until tag-images runs. A separate file because GitHub only groups the jobs of a called workflow in the run graph.
+on:
+  workflow_call:
+    inputs:
+      builds:
+        description: The `builds` output of plan-images, as JSON
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: ${{ matrix.service }} (image)${{ matrix.variant.suffix }}
+    # Per-image group shared only with its matching cancel-images matrix job in nightly.yml, so sibling images never cancel each other.
+    concurrency:
+      group: images-${{ github.run_id }}-${{ matrix.service }}${{ matrix.variant.suffix }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include: ${{ fromJSON(inputs.builds) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # The secrets and the login run in the background; QEMU stays before Buildx, whose builder detects the emulated platforms on start.
+      - name: Load SOPS secrets
+        background: true
+        uses: ./.github/actions/sops-env
+        with:
+          environment: staging
+          age-key: ${{ secrets.SOPS_AGE_KEY_STAGING }}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        background: true
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      # Registry references must be lowercase, but the owner may not be.
+      - name: Lowercase image name
+        id: image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}
+        run: echo "name=${IMAGE,,}" >> "$GITHUB_OUTPUT"
+      # Only the labels are used here; the tags feed the version label.
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}
+          tags: |
+            type=raw,value=nightly
+            type=sha,format=long
+      - name: Wait for the secrets and the registry login
+        wait-all:
+      - name: Build and publish
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            NODE_ENV=production
+            VITE_APP_URL=${{ env.VITE_APP_URL }}
+            VARIANT=${{ matrix.variant.slug }}
+            BRANDING_REVISION=${{ github.run_id }}-${{ github.run_attempt }}
+          secrets: DATABASE_URL=${{ env.DATABASE_URL }}
+          # Registry cache lives as an image in GHCR: no 10 GB GitHub cache quota to evict
+          # it, and layers are shared by every branch.
+          cache-from: type=registry,ref=${{ steps.image.outputs.name }}:buildcache
+          cache-to: type=registry,ref=${{ steps.image.outputs.name }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd
+      - name: Record the digest
+        env:
+          NAME: ${{ matrix.service }}${{ matrix.variant.suffix }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p digests
+          printf '%s\n' "$DIGEST" > "digests/$NAME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: digest-${{ matrix.service }}${{ matrix.variant.suffix }}
+          path: digests/
+          if-no-files-found: error
+          retention-days: 14
+          # A re-run replaces the digest of the failed attempt.
+          overwrite: true

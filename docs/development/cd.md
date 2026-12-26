@@ -17,6 +17,7 @@ Delivery is split by trigger, so each run only contains what applies to it:
 | `ci.yml`                 | pull request, push to `main`                                                           | checks (type-check, build, tests of the affected packages, script tests) and failure reporting                                                                      |
 | `nightly.yml`            | push to `main` (parallel with `ci.yml`)                                                | image and app builds alongside `ci.yml`, then tags, staging promotion and nightly apps once `ci.yml` passes                                                         |
 | `stable.yml`             | manual (`workflow_dispatch`, input `version`), on `main`                               | `preflight` (production settings), `verify` (the commit's CI verdict and images), `release` (version commit and tag), `promote` (image retag), `apps` (stable apps) |
+| `images.yml`             | called by `nightly.yml`, with the plan of `plan-images`                                | image builds, pushed by digest without a tag; a separate file so the run graph groups them                                                                          |
 | `apps-plan.yml`          | called by `nightly.yml` and `stable.yml`                                               | plans the platforms and the version; `sha` selects the commit to build (default: the caller's)                                                                      |
 | `apps.yml`               | called by `nightly.yml` and `stable.yml`, with that plan                               | native builds, kept as artifacts of the run                                                                                                                         |
 | `apps-publish.yml`       | called by `nightly.yml` and `stable.yml`, with that plan                               | GitHub release, updater mirror, Google Play, from the artifacts of the same run                                                                                     |
@@ -28,7 +29,7 @@ Delivery is split by trigger, so each run only contains what applies to it:
 `ci.yml` runs the `.github/actions/detect` composite action (what is affected, for which variants) and calls
 `checks.yml` (the checks: build, Android build, native tests, script tests, type-check, tests and browser scenarios), whose
 `Passed` job is the verdict of the whole set. `nightly.yml` runs alongside `ci.yml` on `main` pushes: it runs `detect`
-against the last successful nightly run, builds the Docker images directly in its `images` job, and waits for `ci.yml`
+against the last successful nightly run, builds the Docker images through `images.yml`, and waits for `ci.yml`
 (stopping image builds as soon as any CI job fails). Manual dispatches of `nightly.yml` call `checks.yml` directly.
 
 Independent steps inside a job run concurrently: `parallel` for a self-contained group, `background` with `wait`/`wait-all` when a
