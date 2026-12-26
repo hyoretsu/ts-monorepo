@@ -3,6 +3,7 @@
 Approved scope: Prisma 7 + Kysely + Prismabox; Radix/ShadCN; active local Redis/RabbitMQ/worker; no guest mode, observability, unit tests or coverage.
 
 ## Progress
+
 - [x] Backend: domain, transactions, outbox, worker, cache, auth storage and Example API.
 - [x] Frontend: Radix/ShadCN, shared UI, authenticated example, native links.
 - [x] Operations: local Compose, isolated integration/E2E runner, workflows and docs.
@@ -12,6 +13,7 @@ Approved scope: Prisma 7 + Kysely + Prismabox; Radix/ShadCN; active local Redis/
 Preserve pre-existing edits in AGENTS.md and CI/CD workflows when integrating. Remote fetch authorized to synchronize six upstream commits; no push or external mutations.
 
 ## Upstream synchronization
+
 - Fetched six upstream commits through 9d5c5a8 and rebased backend/hook increments.
 - Preserved upstream root lefthook.yml and post-merge hook; retained staged dependency type checks and removed template unit gates.
 - Reconciled AGENTS.md and worker CD additions with upstream changes.

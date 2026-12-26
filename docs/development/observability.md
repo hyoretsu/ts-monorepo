@@ -49,7 +49,7 @@ Queues are bounded to 2048 records, export requests have a 3-second timeout and 
 
 ## Outbox column
 
-`packages/sql/migrations/app/20261114T2247_otel_outbox_context` prepares the additive nullable JSONB column in the native migration graph, with its generated contract snapshot. The outbox always writes `telemetryContext`, so apply the migration through the normal migration workflow before deploying this code; do not apply separate DDL outside the graph. Payloads, routing keys and old events remain valid. No shared migration has been executed by this task.
+`packages/sql/migrations/app/20261115T0130_otel_outbox_context` prepares the additive nullable JSONB column in the native migration graph, with its generated contract snapshot. The outbox always writes `telemetryContext`, so apply the migration through the normal migration workflow before deploying this code; do not apply separate DDL outside the graph. Payloads, routing keys and old events remain valid. No shared migration has been executed by this task.
 
 ## Production sampling and cost
 

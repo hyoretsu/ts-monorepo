@@ -2,7 +2,7 @@
 
 ## Local development
 
-Copy `.env.example` to `.env` for host development, or run `docker compose up -d` for the app container (API, worker and frontend). Compose provides no databases or mail server: point `.env` at your own PostgreSQL, Redis, RabbitMQ and SMTP. Register a user through Better Auth `/auth/sign-up/email`, then sign in on the homepage.
+Run the applications on the host with `bun run dev` and one `.env` per package (see the [README](../README.md#quick-start)), or the hardened containers with `bun run dev:up` (see the [dev stack guide](development/dev-stack.md)). Neither provides databases or a mail server: use your own PostgreSQL, Redis, RabbitMQ and SMTP. Register a user through Better Auth `/auth/sign-up/email`, then sign in on the homepage.
 
 API, worker, Redis and RabbitMQ are enabled by default. Production images use `compose.production.yaml`; supply image references, credentials, service URLs, matching SERVICE_NAMESPACE and strong Better Auth secrets yourself. Its `migrate` service applies pending migrations (`migrate:deploy` of the SQL package, run with Bun) before API and worker start; see [migrations on deploy](development/cd.md#migrations-on-deploy). No deployment or migration against external databases is part of setup.
 
@@ -29,9 +29,6 @@ Set VITE_APP_URL and VITE_APP_SCHEME, plus APPLE_TEAM_ID, APP_IDENTIFIER and AND
 Before adding a workspace or changing dependency/task wiring, follow the
 [project scaffolding guide](development/project-scaffolding.md).
 
-Compose runs API, worker and frontend in the `dev` container. Its internal migration
-monitor restarts all three after stable migration/contract/config changes, applying
-migrations before development processes start. No attached Compose Watch process
-is needed. When upgrading from the older split-service setup, use
-`docker compose up -d --remove-orphans` to remove obsolete application containers.
-See [development migration reload](engineering-rules.md#development-migration-reload).
+The development stack runs `prepare`, `backend`, `worker` and `frontend` as separate
+containers. `prepare` restarts by itself after stable migration, contract or config changes
+and applies the migrations. See the [dev stack guide](development/dev-stack.md).
