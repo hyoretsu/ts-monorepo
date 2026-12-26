@@ -49,7 +49,7 @@
 			},
 			"pattern": {
 				"description": "Keep template examples boring, direct, and easy to replace.",
-				"firstParagraph": "Put app-level state in <storePath>src/stores</storePath>, route UI in <routesPath>src/routes</routesPath>, and provider setup in <providersPath>src/providers.tsx</providersPath>.",
+				"firstParagraph": "Put app-level state in <storePath>src/stores</storePath>, route UI in <routesPath>src/routes</routesPath>, and provider setup in <providersPath>src/Providers.tsx</providersPath>.",
 				"secondParagraph": "When a real API exists, keep <apiPath>src/lib/api</apiPath> for generated backend hooks and call those hooks from the route or component that owns the screen.",
 				"title": "Use this pattern"
 			}
