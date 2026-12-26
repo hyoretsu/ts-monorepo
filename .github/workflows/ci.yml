@@ -1,164 +1,34 @@
 name: CI
 
+# Pull requests. Main pushes run the same detect.yml and checks.yml from nightly.yml.
 on:
   pull_request:
-  # Called by nightly.yml for every main push: the same checks gate publishing, so nothing is tested twice.
-  workflow_call:
-    secrets:
-      DATABASE_URL:
-        description: Database that template variants read their branding from; the default brand needs none.
-        required: false
-    outputs:
-      tasks:
-        description: Affected packages per task, diffed against the last successful nightly run.
-        value: ${{ jobs.detect.outputs.tasks }}
-      frontend:
-        description: Whether the frontend (or something it depends on) is affected.
-        value: ${{ jobs.detect.outputs.frontend }}
 
 permissions:
   contents: read
 
-# A newer push supersedes any run still in progress for the same PR. Called runs are serialized and
-# never cancelled by nightly.yml's own concurrency group.
+# A newer push supersedes any run still in progress for the same PR.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   detect:
-    name: Detect affected
-    # Planning only: the 1-vCPU runner costs a third of ubuntu-latest and is plenty here.
-    runs-on: ubuntu-slim
-    timeout-minutes: 10
+    name: Detect
     permissions:
       contents: read
       actions: read
-    outputs:
-      tasks: ${{ steps.affected.outputs.tasks }}
-      tests: ${{ steps.tests.outputs.matrix }}
-      build-packages: ${{ steps.tests.outputs.build }}
-      frontend: ${{ steps.tests.outputs.frontend }}
-      variants: ${{ steps.variants.outputs.variants }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          # Need the base commit present to diff the PR against it.
-          fetch-depth: 0
+    uses: ./.github/workflows/detect.yml
 
-      - uses: ./.github/actions/setup-bun
-        with:
-          install: "false"
-
-      - name: Resolve variants
-        id: variants
-        env:
-          VARIANTS: ${{ vars.VARIANTS }}
-        run: bun scripts/variant-matrix.ts
-
-      # Pushes diff against the last commit the nightly pipeline completed for, not just the previous push: runs
-      # superseded while queued, or that failed, would otherwise lose their changes. No usable base (no successful run
-      # yet, rewritten history) plans every package. `GITHUB_WORKFLOW` is the caller's name here, so the file is named.
-      - name: Resolve diff base
-        id: base
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          base=$PR_BASE
-          if [ -z "$base" ]; then
-            base=$(gh run list --workflow nightly.yml --branch "$GITHUB_REF_NAME" --event push --status success --limit 1 --json headSha --jq '.[0].headSha // empty' || true)
-            if [ -n "$base" ] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-              base=
-            fi
-          fi
-          echo "sha=$base" >> "$GITHUB_OUTPUT"
-
-      - name: Compute affected packages
-        id: affected
-        uses: hyoretsu/gh-actions/detect-affected@main
-        with:
-          tasks: check-types build test:integration test:e2e
-          base-sha: ${{ steps.base.outputs.sha }}
-
-      # Only the (category, package) pairs that really run become jobs, instead of
-      # spawning every combination just to skip each step.
-      - name: Plan test matrix
-        id: tests
-        env:
-          TASKS: ${{ steps.affected.outputs.tasks }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          # On main the Docker image builds of backend and frontend compile them anyway: building them here
-          # too would only spend the minutes twice.
-          build=$(jq -c --arg event "$EVENT" '(.build // []) | if $event == "pull_request" then . else map(select(. != "backend" and . != "frontend")) end' <<<"$TASKS")
-          echo "build=$build" >> "$GITHUB_OUTPUT"
-          echo "frontend=$(jq '(.build // []) | index("frontend") != null' <<<"$TASKS")" >> "$GITHUB_OUTPUT"
-          matrix=$(jq -c '[("integration", "e2e") as $category | (.["test:" + $category] // [])[] | select(. == "backend" or . == "sql") | {package: ., category: $category}]' <<<"$TASKS")
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-
-  build:
-    name: Build
+  checks:
+    name: CI
     needs: detect
-    if: ${{ (needs.detect.outputs.build-packages != '[]') || (github.event_name == 'pull_request' && needs.detect.outputs.frontend == 'true') }}
-    uses: ./.github/workflows/build.yml
+    uses: ./.github/workflows/checks.yml
     secrets:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
     with:
-      build-packages: ${{ needs.detect.outputs.build-packages }}
-      variants: ${{ needs.detect.outputs.variants }}
-      frontend: ${{ needs.detect.outputs.frontend }}
-
-  native-tests:
-    name: Native tests
-    needs: detect
-    if: needs.detect.outputs.frontend == 'true'
-    uses: ./.github/workflows/native-tests.yml
-
-  # The release, secrets and variant scripts belong to no workspace package, so the affected-package plan never selects them.
-  script-tests:
-    name: Script tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      AGE_VERSION: v1.4.0
-      AGE_SHA256: 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - parallel:
-          - uses: ./.github/actions/setup-bun
-            with:
-              ignore-scripts: "true"
-          # The SOPS suites skip themselves without `sops` and `age-keygen`.
-          - uses: ./.github/actions/setup-sops
-          - name: Install age
-            run: |
-              curl -fsSL -o "$RUNNER_TEMP/age.tar.gz" "https://github.com/FiloSottile/age/releases/download/${AGE_VERSION}/age-${AGE_VERSION}-linux-amd64.tar.gz"
-              echo "$AGE_SHA256  $RUNNER_TEMP/age.tar.gz" | sha256sum -c
-              tar -xzf "$RUNNER_TEMP/age.tar.gz" -C "$RUNNER_TEMP" --strip-components=1 age/age age/age-keygen
-      - name: Run the script tests
-        run: bun run test:scripts
-
-  check-types:
-    name: Type-check
-    needs: detect
-    if: ${{ fromJSON(needs.detect.outputs.tasks)['check-types'][0] }}
-    uses: ./.github/workflows/check-types.yml
-    secrets:
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-    with:
-      variants: ${{ needs.detect.outputs.variants }}
       tasks: ${{ needs.detect.outputs.tasks }}
-
-  tests:
-    name: Tests
-    needs: detect
-    if: ${{ (needs.detect.outputs.tests != '[]') || (contains(fromJSON(needs.detect.outputs.tasks)['test:e2e'], 'frontend')) }}
-    uses: ./.github/workflows/tests.yml
-    secrets:
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-    with:
       tests: ${{ needs.detect.outputs.tests }}
+      build-packages: ${{ needs.detect.outputs.build-packages }}
+      frontend: ${{ needs.detect.outputs.frontend }}
       variants: ${{ needs.detect.outputs.variants }}
-      tasks: ${{ needs.detect.outputs.tasks }}

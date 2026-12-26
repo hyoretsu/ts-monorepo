@@ -68,19 +68,29 @@ interface DryRun {
 	tasks: { task: string; package: string }[];
 }
 
+// CI detects without installing dependencies: Turbo is then fetched alone, at the locked version.
+function turbo() {
+	if (existsSync("node_modules/.bin/turbo")) return "turbo";
+	const version = readFileSync("bun.lock", "utf8").match(/"turbo@(\d[^"]*)"/)?.[1];
+	if (!version) throw new Error("turbo is not in bun.lock");
+	return `turbo@${version}`;
+}
+
 // `--affected` selects the changed packages and their dependents; TURBO_SCM_BASE pins
 // the comparison point to the base commit. `--dry-run=json` plans without executing.
 // With no base (planAll) we drop --affected so Turbo plans every package.
 const stdout = execFileSync(
-	"bun",
+	"bunx",
 	planAll
-		? ["turbo", "run", ...tasks, "--dry-run=json"]
-		: ["turbo", "run", ...tasks, "--affected", "--dry-run=json"],
+		? [turbo(), "run", ...tasks, "--dry-run=json"]
+		: [turbo(), "run", ...tasks, "--affected", "--dry-run=json"],
 	{
 		encoding: "utf8",
 		env: (planAll
 			? process.env
 			: { ...process.env, TURBO_SCM_BASE: baseRef }) as unknown as NodeJS.ProcessEnv,
+		// The dry-run JSON of several tasks easily exceeds the 1 MB default.
+		maxBuffer: 512 * 1024 * 1024,
 	},
 );
 
@@ -89,7 +99,10 @@ const stdout = execFileSync(
 const affected = new Set(JSON.parse(stdout).tasks.map((t: DryRun["tasks"][number]) => t.package));
 
 const byTask = Object.fromEntries(
-	tasks.map(task => [task, packages.filter(pkg => affected.has(pkg.name) && pkg.scripts[task]).map(pkg => pkg.name)]),
+	tasks.map(task => [
+		task,
+		packages.filter(pkg => affected.has(pkg.name) && pkg.scripts[task]).map(pkg => pkg.name),
+	]),
 );
 
 console.log(JSON.stringify(byTask));

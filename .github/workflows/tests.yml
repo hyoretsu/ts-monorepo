@@ -1,6 +1,6 @@
 name: Tests
 
-# Called by ci.yml, which groups these jobs under one collapsible "Tests" entry.
+# Called by checks.yml, which groups these jobs under one collapsible "Tests" entry.
 on:
   workflow_call:
     inputs:

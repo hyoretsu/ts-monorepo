@@ -257,5 +257,5 @@ Which workflow loads which environment:
 GitHub secrets that remain besides the two age keys: `GITHUB_TOKEN`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (written by
 `infra/cloud/bootstrap`, read by `infra.yml` to open the state backend), `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (also written by the
 bootstrap: the public files bucket's token, read by `apps.yml`), `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`
-(written by the bootstrap, read by `stable.yml`), and `DATABASE_URL` for `ci.yml`, only needed for template variants (pull requests
+(written by the bootstrap, read by `stable.yml`), and `DATABASE_URL` for `checks.yml`, only needed for template variants (pull requests
 never run the SOPS action).

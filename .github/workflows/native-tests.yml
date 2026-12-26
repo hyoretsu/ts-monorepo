@@ -1,6 +1,6 @@
 name: Native tests
 
-# Called by ci.yml. The part of the site updater that decides, verifies, downloads and rolls back has no Tauri dependency, so
+# Called by checks.yml. The part of the site updater that decides, verifies, downloads and rolls back has no Tauri dependency, so
 # its tests need neither the system webview nor the app build.
 on:
   workflow_call:

@@ -12,17 +12,19 @@ against staging and stable against prod. Names fixed by third parties stay as th
 
 Delivery is split by trigger, so each run only contains what applies to it:
 
-| Workflow                 | Trigger                                                                                | Does                                                                                                                               |
-| ------------------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`                 | pull request, or called by `nightly.yml`                                               | checks (type-check, build, tests of the affected packages, script tests)                                                           |
-| `nightly.yml`            | push to `main`                                                                         | CI, then nightly images and nightly apps                                                                                           |
-| `stable.yml`             | manual (`workflow_dispatch`, input `version`), on `main`                               | `preflight` (production settings), `verify`, `release` (version commit and tag), `promote` (image retag), `apps` (stable apps)     |
-| `apps.yml`               | called by the two above (`channel`, `platform`, `publish`, `variants`, `sha`)          | plan, native builds, GitHub release, updater mirror, Google Play; `sha` selects the commit to build (default: the caller's)        |
-| `infra.yml`              | pull request / push to `main` touching `infra/cloud/**` or the Lambda sources, manual  | OpenTofu `fmt`, `validate`, `plan` and `apply` of the webhook edge ([Infrastructure (OpenTofu)](#infrastructure-opentofu))         |
-| `grafana-dashboards.yml` | push to `main` / pull request touching the dashboards or `infra/cloud/grafana`, manual | OpenTofu `plan` (and `apply` outside pull requests) of the Grafana dashboards ([Grafana dashboards](#grafana-dashboards-opentofu)) |
+| Workflow                 | Trigger                                                                                        | Does                                                                                                                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`                 | pull request                                                                                   | checks (type-check, build, tests of the affected packages, script tests)                                                                                            |
+| `nightly.yml`            | push to `main`                                                                                 | CI and image builds together, then the image tags and the nightly apps                                                                                              |
+| `stable.yml`             | manual (`workflow_dispatch`, input `version`), on `main`                                       | `preflight` (production settings), `verify` (the commit's CI verdict and images), `release` (version commit and tag), `promote` (image retag), `apps` (stable apps) |
+| `apps.yml`               | called by `nightly.yml` and `stable.yml` (`channel`, `platform`, `publish`, `variants`, `sha`) | plan, native builds, GitHub release, updater mirror, Google Play; `sha` selects the commit to build (default: the caller's)                                         |
+| `infra.yml`              | pull request / push to `main` touching `infra/cloud/**` or the Lambda sources, manual          | OpenTofu `fmt`, `validate`, `plan` and `apply` of the webhook edge ([Infrastructure (OpenTofu)](#infrastructure-opentofu))                                          |
+| `grafana-dashboards.yml` | push to `main` / pull request touching the dashboards or `infra/cloud/grafana`, manual         | OpenTofu `plan` (and `apply` outside pull requests) of the Grafana dashboards ([Grafana dashboards](#grafana-dashboards-opentofu))                                  |
 
 Each job family runs in its own reusable workflow, so the run page groups it under one collapsible entry: `build.yml` (Build), `check-types.yml`
-(Type-check) and `tests.yml` (Tests), called by `ci.yml`, and `publish-images.yml` (Publish images), called by `nightly.yml`.
+(Type-check), `tests.yml` (Tests) and `native-tests.yml` (Native tests), called by `checks.yml`, and `publish-images.yml` (Build images), called by `nightly.yml`.
+`ci.yml` and `nightly.yml` both call `detect.yml` (what is affected, for which variants) and then `checks.yml` (the checks), whose
+`Passed` job is the verdict of the whole set.
 
 Independent steps inside a job run concurrently: `parallel` for a self-contained group, `background` with `wait`/`wait-all` when a
 chain has to overlap others. Outputs and environment changes of a background step (the SOPS secrets included) exist only after the
@@ -30,7 +32,7 @@ wait, and composite actions cannot use these keywords internally, though a whole
 composite actions that use the same third-party action at the same time: each downloads it when it starts, and the downloads collide.
 Branding stays after the wait, because a variant reads it from the database whose address is one of those secrets.
 
-`nightly.yml` runs CI first and publishes only if it passes (CI is called as a reusable workflow, so the checks run once per commit):
+`nightly.yml` publishes only if CI passes (CI is called as a reusable workflow, so the checks run once per commit):
 
 | Channel | Trigger                                         | Images                                                                        | Apps                                                        | Google Play        |
 | ------- | ----------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------ |
@@ -54,7 +56,8 @@ The run is five jobs:
 1. `preflight` checks what would otherwise fail only after the tag exists: `VITE_API_URL` and `VITE_APP_URL` of
    `.github/vars/prod.env` are HTTPS production URLs, and the Android signing key matches the published builds.
 2. `verify` refuses to start unless it runs on `main`, `X.Y.Z` is a plain version, `vX.Y.Z` does not exist yet and every
-   `sha-<current main commit>` image exists (a commit that never passed CI on `main` has none).
+   `sha-<current main commit>` image exists. It also requires the `CI / Passed` job of that commit's nightly run to have succeeded,
+   because the image tags alone prove nothing; the tests do not run again. It never waits: the nightly run must already be done.
 3. `release` runs `.github/scripts/set-version.py` (the frontend `package.json`, the root one when it declares a `version`, the Tauri config, the app crates and
    their `Cargo.lock` entries), commits `chore(release): vX.Y.Z [skip ci]`, tags it `vX.Y.Z` and pushes `main` and the tag in one
    atomic push. If `main` moved meanwhile the push fails and nothing is published. This is the point of no return.
@@ -110,13 +113,18 @@ filesystem where only `/tmp` is writable (the web container has no writable path
 
 ## CI gate and images
 
-CI (type-check, build and integration/E2E tests of the affected packages) runs first on every
-main push. Backend and frontend are not built a second time by CI there, because their image builds
-compile them. Only then do images publish; any CI failure publishes nothing. CI computes the affected
-packages once, against the last successful `nightly.yml` run, and `nightly.yml` reuses that result.
+Every main push runs CI on the affected packages: type-check, build, integration and E2E tests, browser scenarios and script tests.
+The stable workflow runs no tests, it requires that verdict. Backend and frontend are not built a second time by CI there, because
+their image builds compile them. `detect.yml` computes the affected packages once, against the last successful `nightly.yml` run, and
+both CI and the image plan use that result. It installs no dependencies: `scripts/affected-packages.ts` fetches Turbo alone, at the
+version locked in `bun.lock`.
+
+The images build while CI runs and are pushed by digest, without a tag. Only when CI passed and every image was built does the
+`tag-images` job name them all (`.github/scripts/tag-images.sh`); any failure publishes nothing and leaves only untagged versions
+in the registry. Do not prune untagged versions blindly: the per-platform manifests of tagged images are untagged too.
 
 Backend changes select API and worker; frontend changes select the web image. Turbo detects
-transitive dependents. Manual dispatch (`nightly.yml`, after CI) selects `all`, `backend`, `worker` or
+transitive dependents. Manual dispatch (`nightly.yml`, published only if CI passes) selects `all`, `backend`, `worker` or
 `frontend`. Builds run in parallel (maximum six), with separate layer caches per service/variant.
 Images are built for `linux/amd64` and `linux/arm64` in one job, with arm64 emulated by QEMU (slower; no native runner). Built images receive `nightly` and the full `sha-<commit>` tag. Services CI found unaffected are not
 rebuilt: the current `nightly` image is also tagged `sha-<commit>`, so every commit that passed main
@@ -132,7 +140,7 @@ summary), not by tag.
 ## App builds and releases
 
 Set `VITE_API_URL` and `VITE_APP_URL` to HTTPS production URLs in `.github/vars/<environment>.env` (see below). `VITE_CDN_URL` (the media CDN base URL, which enables `cdnSrcSet` image variants) is a repository variable written by the bootstrap ([Public files](#public-files-bucket-and-cdn)). They reach the native builds and Turbo's frontend build cache key; the web image is built with `VITE_APP_URL` only and gets its API and CDN URLs from `/config.js` ([API URL per environment](#api-url-per-environment)).
-`DATABASE_URL` is only needed with template variants, whose branding is read from the database: the GitHub Actions secret `DATABASE_URL` for `ci.yml` (pull requests run no SOPS step; `nightly.yml` passes it on explicitly), the same key in `.github/secrets/staging.enc.yaml` for the `nightly.yml` image builds. Dependency install
+`DATABASE_URL` is only needed with template variants, whose branding is read from the database: the GitHub Actions secret `DATABASE_URL` for `checks.yml` (pull requests run no SOPS step; `ci.yml` and `nightly.yml` pass it on explicitly), the same key in `.github/secrets/staging.enc.yaml` for the `nightly.yml` image builds. Dependency install
 uses the root `packageManager` Bun version and `--frozen-lockfile --ignore-scripts`;
 the explicit build generates contracts. Docker stages use that same Bun version.
 Rust compiler is pinned in `apps.yml`; update deliberately with Cargo.lock.
