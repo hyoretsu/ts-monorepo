@@ -32,3 +32,12 @@ jobs:
       build-packages: ${{ needs.detect.outputs.build-packages }}
       frontend: ${{ needs.detect.outputs.frontend }}
       variants: ${{ needs.detect.outputs.variants }}
+
+  report-failures:
+    name: Failures
+    needs: checks
+    if: ${{ always() && needs.checks.result == 'failure' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/report-failures.yml

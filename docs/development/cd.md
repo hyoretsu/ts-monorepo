@@ -122,7 +122,12 @@ version locked in `bun.lock`.
 
 The images build while CI runs and are pushed by digest, without a tag. Only when CI passed and every image was built does the
 `tag-images` job name them all (`.github/scripts/tag-images.sh`); any failure publishes nothing and leaves only untagged versions
-in the registry. Do not prune untagged versions blindly: the per-platform manifests of tagged images are untagged too.
+in the registry. When CI fails, `cancel-images` stops the image builds still running, while every check finishes, so one run shows all
+the failures. Do not prune untagged versions blindly: the per-platform manifests of tagged images are untagged too.
+
+When a check or an image build fails, `report-failures.yml` (called by `ci.yml` and `nightly.yml`) writes a report to the run summary and
+to the `ci-failures` artifact: each failed job, the relevant part of its log and the command that repeats it. The command comes from the
+names of the job and its step (`scripts/testing/ci-failures.ts`), so rename them there too.
 
 Backend changes select API and worker; frontend changes select the web image. Turbo detects
 transitive dependents. Manual dispatch (`nightly.yml`, published only if CI passes) selects `all`, `backend`, `worker` or
