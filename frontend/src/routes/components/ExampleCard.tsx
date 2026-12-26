@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { normalizeExampleName } from "@template/domain";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TextField } from "@/components/ui/TextField";
-import { type Example, type ExamplePage, exampleRequest } from "@/lib/api/example";
+import { getExample, type GetExampleStatus200, usePostExample } from "@/lib/api";
 import { invalidateExamples, queryKeys } from "@/lib/query-cache";
 import { showToast, useAuthStore } from "@/stores";
 export function ExampleCard() {
@@ -15,27 +15,27 @@ export function ExampleCard() {
 	const { t } = useTranslation();
 	const [name, setName] = useState("");
 	const [error, setError] = useState("");
-	const listing = useInfiniteQuery<ExamplePage>({
+	const listing = useInfiniteQuery({
 		enabled: !!user,
-		getNextPageParam: page => page.nextCursor,
+		getNextPageParam: (page: GetExampleStatus200) => page.nextCursor,
 		initialPageParam: null as string | null,
-		queryFn: ({ pageParam }) =>
-			exampleRequest<ExamplePage>(pageParam ? `?cursor=${encodeURIComponent(String(pageParam))}` : ""),
+		queryFn: async ({ pageParam, signal }) =>
+			(await getExample({ query: pageParam ? { cursor: pageParam } : undefined, signal })).data,
 		queryKey: queryKeys.examples(user?.id ?? "signed-out"),
 		refetchInterval: query =>
 			query.state.data?.pages.some(page => page.items.some(item => !item.processedAt)) ? 1000 : false,
 	});
-	const create = useMutation({
-		mutationFn: (value: string) =>
-			exampleRequest<Example>("", { body: JSON.stringify({ name: value }), method: "POST" }),
-		onError: () => {
-			setError(t("ui.failed"));
-			showToast(t("ui.failed"), "negative");
-		},
-		onSuccess: () => {
-			setName("");
-			showToast(t("ui.saved"), "positive");
-			if (user) void invalidateExamples(user.id);
+	const create = usePostExample({
+		mutation: {
+			onError: () => {
+				setError(t("ui.failed"));
+				showToast(t("ui.failed"), "negative");
+			},
+			onSuccess: () => {
+				setName("");
+				showToast(t("ui.saved"), "positive");
+				if (user) void invalidateExamples(user.id);
+			},
 		},
 	});
 	return (
@@ -57,7 +57,7 @@ export function ExampleCard() {
 										String(new FormData(event.currentTarget).get("name") ?? ""),
 									);
 									setError("");
-									create.mutate(value);
+									create.mutate({ body: { name: value } });
 								} catch {
 									setError(t("ui.required"));
 								}
@@ -88,7 +88,10 @@ export function ExampleCard() {
 									{listing.data?.pages
 										.flatMap(page => page.items)
 										.map(item => (
-											<li className="flex justify-between gap-2 rounded border p-3" key={item.id}>
+											<li
+												className="flex justify-between gap-2 rounded border p-3"
+												key={item.id}
+											>
 												<span>{item.name}</span>
 												<span className="text-muted-foreground">
 													{t(item.processedAt ? "ui.processed" : "ui.processing")}
