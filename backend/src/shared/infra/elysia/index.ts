@@ -29,7 +29,7 @@ export const app = new Elysia({ normalize: "typebox" })
 			};
 		}
 	})
-	.use(cors({ credentials: true, origin: trustedOrigins }))
+	.use(cors({ credentials: true, exposeHeaders: ["set-auth-token"], origin: trustedOrigins }))
 	.post(
 		"/telemetry/traces",
 		({ request, server }) => receiveTelemetry(request, clientIp(request, server)),

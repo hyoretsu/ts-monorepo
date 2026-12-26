@@ -2,6 +2,7 @@ import { emailBranding } from "./branding";
 import "@/env";
 import { render } from "@react-email/components";
 import { betterAuth } from "better-auth";
+import { bearer } from "better-auth/plugins/bearer";
 import { ResetPasswordEmail } from "@/modules/users/emails";
 import { prisma8Adapter } from "./auth-adapter";
 import { AuthSecondaryStorage } from "./auth-secondary-storage";
@@ -57,6 +58,7 @@ export const auth = betterAuth({
 	experimental: {
 		joins: false,
 	},
+	plugins: [bearer()],
 	secondaryStorage: new AuthSecondaryStorage(),
 	session: { cookieCache: { enabled: false }, storeSessionInDatabase: true },
 	trustedOrigins: [...process.env.CORS_WHITELIST!.split(","), ...TAURI_ORIGINS],

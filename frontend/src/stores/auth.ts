@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { authClient } from "@/lib/auth-client";
 import { reactQueryClient } from "@/lib/query-cache";
+import { setTauriAuthToken } from "@/lib/tauri-auth-token";
 
 type AuthUser = NonNullable<Awaited<ReturnType<typeof authClient.getSession>>["data"]>["user"];
 export interface AuthState {
@@ -32,11 +33,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 			set({ error: result.error.message });
 			return;
 		}
+		setTauriAuthToken(null);
 		reactQueryClient.clear();
 		set({ isAuthenticated: false, role: null, user: null });
 	},
 	role: null,
 	setUser: user => {
+		if (!user) setTauriAuthToken(null);
 		// Session refreshes of the same user keep the cache and the queries in flight.
 		if (get().user?.id !== user?.id) reactQueryClient.clear();
 		set({ hydrated: true, isAuthenticated: !!user, role: user?.role ?? null, user });

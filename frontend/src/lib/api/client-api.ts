@@ -6,6 +6,7 @@ import {
 import ky, { type Options } from "ky";
 import { branding } from "../branding";
 import { runtimeConfig } from "../runtime-config";
+import { getTauriAuthToken } from "../tauri-auth-token";
 
 const apiUrl = branding.apiUrl ?? runtimeConfig.apiUrl;
 
@@ -19,6 +20,16 @@ const transport = createClient(
 	ky.extend({
 		baseUrl: apiUrl,
 		credentials: "include",
+		hooks: {
+			beforeRequest: [
+				({ request }) => {
+					const authToken = getTauriAuthToken();
+					if (authToken && !request.headers.has("Authorization")) {
+						request.headers.set("Authorization", `Bearer ${authToken}`);
+					}
+				},
+			],
+		},
 		retry: 0,
 		timeout: false,
 	}),
