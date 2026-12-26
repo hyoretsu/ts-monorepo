@@ -121,7 +121,9 @@ export class RabbitMqBroker implements EventBroker {
 				if (!event) throw new Error("Invalid event envelope");
 				await handler(event);
 				channel.ack(message);
-			} catch {
+			} catch (error) {
+				// Local detail only: the telemetry console wrapper exports the structure, never the message or stack.
+				console.error(`Broker handler failed: ${name}`, error);
 				const attempts = Number(message.properties.headers?.attempts ?? 0) + 1;
 				const exhausted = attempts >= Number(process.env.RABBITMQ_MAX_ATTEMPTS ?? 3);
 				result = exhausted ? "failed_dlq" : "failed_retry";

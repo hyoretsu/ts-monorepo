@@ -1,5 +1,5 @@
 import "./setup";
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
 import amqp from "amqplib";
 import { ProcessExample } from "../src/modules/example/useCases/ProcessExample";
 import { AuthSecondaryStorage } from "../src/shared/infra/auth-secondary-storage";
@@ -112,6 +112,7 @@ test("revoked sessions never authorize from their Redis mirror", async () => {
 test("broker retries failed handlers into a dead-letter queue", async () => {
 	const broker = new RabbitMqBroker();
 	const queue = `failure-${crypto.randomUUID()}`;
+	const logged = spyOn(console, "error").mockImplementation(() => undefined);
 	await broker.consume(queue, "test.failure", async () => {
 		throw new Error("retry");
 	});
@@ -133,7 +134,14 @@ test("broker retries failed handlers into a dead-letter queue", async () => {
 			await Bun.sleep(200);
 		}
 		expect(count).toBe(1);
+		// Every failed attempt leaves the handler's own error in the local log.
+		expect(logged.mock.calls).toHaveLength(3);
+		for (const [message, error] of logged.mock.calls) {
+			expect(message).toContain(queue);
+			expect((error as Error).message).toBe("retry");
+		}
 	} finally {
+		logged.mockRestore();
 		await connection.close();
 		await broker.close();
 	}
