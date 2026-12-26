@@ -21,6 +21,7 @@ Delivery is split by trigger, so each run only contains what applies to it:
 | `infra.yml`              | pull request / push to `main` touching `infra/cloud/**` or the Lambda sources, manual          | OpenTofu `fmt`, `validate`, `plan` and `apply` of the webhook edge ([Infrastructure (OpenTofu)](#infrastructure-opentofu))                                          |
 | `grafana-dashboards.yml` | push to `main` / pull request touching the dashboards or `infra/cloud/grafana`, manual         | OpenTofu `plan` (and `apply` outside pull requests) of the Grafana dashboards ([Grafana dashboards](#grafana-dashboards-opentofu))                                  |
 | `prune-caches.yml`       | after each `nightly.yml` run on `main`, manual                                                 | deletes the Actions caches that newer ones replaced ([Build cost](#build-cost-runner-minutes))                                                                      |
+| `fix-ci.yml`             | after a failed `nightly.yml` run on `main`, manual                                             | repeats the jobs that failed before their check ran, and opens a pull request with a fix for the others ([guide](ai-workflows.md))                                  |
 
 Each job family runs in its own reusable workflow, so the run page groups it under one collapsible entry: `build.yml` (Build), `check-types.yml`
 (Type-check), `tests.yml` (Tests) and `native-tests.yml` (Native tests), called by `checks.yml`, and `publish-images.yml` (Build images), called by `nightly.yml`.
@@ -127,7 +128,8 @@ the failures. Do not prune untagged versions blindly: the per-platform manifests
 
 When a check or an image build fails, `report-failures.yml` (called by `ci.yml` and `nightly.yml`) writes a report to the run summary and
 to the `ci-failures` artifact: each failed job, the relevant part of its log and the command that repeats it. The command comes from the
-names of the job and its step (`scripts/testing/ci-failures.ts`), so rename them there too.
+names of the job and its step (`scripts/testing/ci-failures.ts`), so rename them there too. On `main`, `fix-ci.yml` then
+opens a pull request with a fix, once its credentials exist ([guide](ai-workflows.md#fixing-failed-ci-runs)).
 
 Backend changes select API and worker; frontend changes select the web image. Turbo detects
 transitive dependents. Manual dispatch (`nightly.yml`, published only if CI passes) selects `all`, `backend`, `worker` or
@@ -170,6 +172,7 @@ every non-empty `KEY=value` (comments and blank lines allowed, an empty value me
 | `APPLE_DEVELOPMENT_TEAM`               | iOS signing (with the `IOS_*` secrets)                                                           |
 | `GRAFANA_URL`, `GRAFANA_FOLDER_UID`    | `grafana-dashboards.yml` (staging file)                                                          |
 | `ALARM_TOPIC_ARNS`                     | `infra.yml`: SNS topics of the webhook alarms, a JSON list; empty notifies nobody                |
+| `AI_MODEL`, `AI_EFFORT` (staging only) | every workflow that runs an agent ([guide](ai-workflows.md))                                     |
 | `NIGHTLY_APP_PLATFORMS` (staging only) | nightly platforms; unset builds `windows,linux,android`                                          |
 
 The remaining repository variables are written by `infra/cloud/bootstrap`: `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT` and
@@ -498,11 +501,16 @@ it creates the role that a workflow would assume. The role and environments are 
     to bypass. The stable release job pushes the version commit and tag with that app's token, because GitHub rejects the built-in
     GitHub Actions app as a bypass actor.
 
-    <a id="github-apps"></a>**Release app.** GitHub has no API to create it, so OpenTofu cannot either. `bun run infra:bootstrap apps`
-    does all but the click: it prints a local address where you confirm the app (`<repo>-release`, Contents: write) on GitHub, stores
-    its id and private key encrypted in `infra/cloud/bootstrap.enc.env` and waits until you install it on this repository only. Run
-    `apply` afterwards: it creates the secrets `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY` and the ruleset bypass. Then commit
-    `bootstrap.enc.env` and the state. Without the app, a release can only push where the ruleset does not exist.
+    <a id="github-apps"></a>**GitHub Apps.** GitHub has no API to create them, so OpenTofu cannot either. `bun run infra:bootstrap apps`
+    does all but the click: it prints a local address where you confirm each app on GitHub, stores its id and private key encrypted in
+    `infra/cloud/bootstrap.enc.env` and waits until you install it on this repository only (`apps release` or `apps workflows` creates
+    only that one). Run `apply` afterwards, then commit `bootstrap.enc.env` and the state.
+    - `<repo>-release` (Contents: write) pushes the release commit. `apply` creates the secrets `RELEASE_APP_ID` and
+      `RELEASE_APP_PRIVATE_KEY` and the ruleset bypass. Without it, a release can only push where the ruleset does not exist.
+    - `<repo>-workflows` (Contents and Pull requests: write, no bypass) opens the pull requests of the workflows, because those opened
+      with `GITHUB_TOKEN` do not start CI. `apply` keeps its key in the `workflows-app` environment, usable only from `main`. With
+      `TF_VAR_omniroute_url` and `TF_VAR_omniroute_api_key` also set, it creates the `ai-workflows` environment, which turns on the
+      [workflows that run an agent](ai-workflows.md).
 
     `scripts/bootstrap.ts` runs `tofu` inside `infra/cloud/bootstrap` through `scripts/with-secrets.ts`; `plan`, `import`, `output`
     and any other `tofu` subcommand pass through (`bun run infra:bootstrap plan`). Confirm the account with

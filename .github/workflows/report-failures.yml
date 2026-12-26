@@ -1,7 +1,7 @@
 name: Report failures
 
 # Called by ci.yml and nightly.yml after a failure: the failed jobs, their errors and how to repeat them, in the run summary and in
-# the `ci-failures` artifact.
+# the `ci-failures` artifact that fix-ci.yml reads.
 on:
   workflow_call:
 

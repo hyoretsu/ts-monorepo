@@ -119,6 +119,7 @@ jobs:
     steps:
       - run: echo "CI failed, so the image builds were cancelled." >> "$GITHUB_STEP_SUMMARY"
 
+  # Read by fix-ci.yml.
   report-failures:
     name: Failures
     needs: [ci, images]

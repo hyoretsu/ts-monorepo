@@ -401,7 +401,7 @@ bun run test
 
 - **Replace the owner-specific values:** SOPS recipients, `CODEOWNERS`, `IMAGE_REPOSITORY` in `compose.production.yaml`, the image names and repository URL in `infra/kubernetes`, and the hostnames in `compose.yaml`.
 - **Fill in the CI settings:** `VITE_API_URL` and `VITE_APP_URL` are empty in `.github/vars`, so app builds fail until you set them for both environments.
-- **Create the release app:** `bun run infra:bootstrap apps` sets up the GitHub App that may push releases to the protected `main`.
+- **Create the GitHub Apps:** `bun run infra:bootstrap apps` sets up the one that may push releases to the protected `main` and the one that opens pull requests with fixes ([optional](docs/development/ai-workflows.md)).
 - **Set your own auth secret:** in production the API refuses to start while `BETTER_AUTH_SECRETS` is missing or still the public development value.
 - **Set `TRUSTED_PROXIES` to your proxy's network:** otherwise all users behind the proxy share one sign-in rate limit.
 - **Review the external CI actions:** some workflows use `hyoretsu/gh-actions` at `@main`.

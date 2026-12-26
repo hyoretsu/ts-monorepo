@@ -35,7 +35,8 @@ The shipped key names:
   and `WEBHOOK_SECRET` (read by `infra.yml` as `TF_VAR_webhook_secret`).
 - `infra/cloud/bootstrap.enc.env`: `CLOUDFLARE_API_TOKEN`, `GITHUB_TOKEN`, `TF_SECRET`, `TF_VAR_cloudflare_account_id`,
   `TF_VAR_prod_reviewer_ids`. Add `TF_VAR_base_domain` (required) with `sops`; `bun run infra:bootstrap apps` adds
-  `TF_VAR_release_app_id` and `TF_VAR_release_app_private_key`.
+  `TF_VAR_release_app_id`, `TF_VAR_release_app_private_key`, `TF_VAR_workflows_app_id` and `TF_VAR_workflows_app_private_key`. The
+  [workflows that run an agent](ai-workflows.md) also need `TF_VAR_omniroute_url` and `TF_VAR_omniroute_api_key`.
 
 A key that lives in a `dev.enc.env` is not repeated in that package's `.env.example`, which keeps only per-person variables.
 Empty values are ignored by `sops-run` and by `.github/actions/sops-env`, so the shipped files change no behavior until filled.
@@ -258,4 +259,6 @@ GitHub secrets that remain besides the two age keys: `GITHUB_TOKEN`, `R2_ACCESS_
 `infra/cloud/bootstrap`, read by `infra.yml` to open the state backend), `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (also written by the
 bootstrap: the public files bucket's token, read by `apps.yml`), `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`
 (written by the bootstrap, read by `stable.yml`), and `DATABASE_URL` for `checks.yml`, only needed for template variants (pull requests
-never run the SOPS action).
+never run the SOPS action). Two environments, usable only from `main`, hold what a single job may see: `workflows-app`
+(`WORKFLOWS_APP_ID`, `WORKFLOWS_APP_PRIVATE_KEY`) and `ai-workflows` (`OMNIROUTE_URL`, `OMNIROUTE_API_KEY`), both written by the
+bootstrap and read by `fix-ci.yml`.

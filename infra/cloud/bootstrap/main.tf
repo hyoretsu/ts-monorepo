@@ -90,6 +90,33 @@ variable "release_app_private_key" {
   sensitive   = true
 }
 
+variable "workflows_app_id" {
+  type        = string
+  description = "Id of the GitHub App that pushes branches and opens pull requests for the workflows. Stored by `bun run infra:bootstrap apps`; never a ruleset bypass actor."
+  default     = null
+}
+
+variable "workflows_app_private_key" {
+  type        = string
+  description = "Private key (PEM, base64) of that app."
+  default     = null
+  sensitive   = true
+}
+
+variable "omniroute_url" {
+  type        = string
+  description = "HTTPS address of the OmniRoute gateway, without /v1 (what Claude Code takes as ANTHROPIC_BASE_URL)."
+  default     = null
+  sensitive   = true
+}
+
+variable "omniroute_api_key" {
+  type        = string
+  description = "OmniRoute key used only by the workflows that run an agent (fix-ci.yml). Create a separate, limited one."
+  default     = null
+  sensitive   = true
+}
+
 variable "prod_reviewer_ids" {
   type        = list(number)
   description = "GitHub user ids that approve `infra-prod` runs."

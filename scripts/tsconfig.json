@@ -6,6 +6,8 @@
 		"dev-patch-update.ts",
 		"dev-up.ts",
 		"dotenv-unquote.ts",
+		"fix-ci.ts",
+		"github-apps.ts",
 		"prune-caches.ts",
 		"secrets-env.ts",
 		"testing/*.ts"

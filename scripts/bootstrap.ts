@@ -8,7 +8,7 @@
  *   apply   tofu apply: creates everything, including the account-wide OIDC provider and R2 state bucket (first repository)
  *   adopt   tofu apply -var adopt_account=true: imports the account-wide objects that already exist, then applies the rest
  *   keys    only the SOPS key step below
- *   apps    create the GitHub App the stable release pushes with, confirming it in the browser (scripts/github-apps.ts); then `apply`
+ *   apps    create the GitHub Apps the workflows use, confirming each in the browser (scripts/github-apps.ts); then `apply`
  *   <other> passed to tofu untouched (`import`, `state list`, `output`, ...)
  *
  * `plan`, `apply`, `adopt`, `destroy`, `import` and `refresh` run `tofu init` first, so providers added by a change (or still
