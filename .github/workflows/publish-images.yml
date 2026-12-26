@@ -68,10 +68,8 @@ jobs:
             BRANDING_REVISION=${{ github.run_id }}-${{ github.run_attempt }}
           secrets: DATABASE_URL=${{ env.DATABASE_URL }}
           # Registry cache lives as an image in GHCR: no 10 GB GitHub cache quota to evict
-          # it, and layers are shared by every branch. GHA cache is read as a warm fallback.
-          cache-from: |
-            type=registry,ref=ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}:buildcache
-            type=gha,scope=${{ matrix.service }}${{ matrix.variant.suffix }}
+          # it, and layers are shared by every branch.
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}:buildcache
           cache-to: type=registry,ref=ghcr.io/${{ github.repository }}_${{ matrix.service }}${{ matrix.variant.suffix }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd
       - name: Publication summary
         if: matrix.build
