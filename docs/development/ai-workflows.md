@@ -21,7 +21,7 @@ By a person, once:
 
 ## Fixing failed CI runs
 
-`.github/workflows/fix-ci.yml` runs when the nightly run of a main push does not pass, and reads its `ci-failures` report
+`.github/workflows/fix-ci.yml` runs when the `ci.yml` run of a main push does not pass, and reads its `ci-failures` report
 ([CI gate](cd.md#ci-gate-and-images)). Pull requests get the report only: their code never runs near the credentials.
 
 1. `find` decides what to do. If every job failed before its check ran (setup, network, runner), the failed jobs run again once, unless

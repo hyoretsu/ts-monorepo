@@ -1,16 +1,28 @@
 name: CI
 
-# Pull requests. Main pushes run the same .github/actions/detect and checks.yml from nightly.yml.
+# Pull requests and pushes to main. Nightly delivery runs in parallel in nightly.yml and waits for this workflow.
 on:
   pull_request:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - docs/**
+      - plans/**
+      - observability/**
+      - .agents/**
+      - .claude/**
+      - .codex/**
+      - .serena/**
 
 permissions:
   contents: read
 
-# A newer push supersedes any run still in progress for the same PR.
+# A newer push supersedes any run still in progress for the same PR. Main runs are not cancelled so nightly.yml
+# can watch the exact commit, while intermediate pending runs collapse.
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   detect:
@@ -32,6 +44,7 @@ jobs:
         uses: ./.github/actions/detect
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          workflow: ci.yml
 
   checks:
     name: CI
@@ -46,6 +59,7 @@ jobs:
       frontend: ${{ needs.detect.outputs.frontend }}
       variants: ${{ needs.detect.outputs.variants }}
 
+  # Read by fix-ci.yml on main failures.
   report-failures:
     name: Report failures
     needs: checks

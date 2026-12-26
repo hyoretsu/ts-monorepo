@@ -1,7 +1,8 @@
 name: CD - nightly
 
-# Every push to main: CI and the image builds side by side; once both pass, the `nightly` + `sha-<commit>` tags, and
-# (when the frontend changed, after CI) the nightly apps: rolling `nightly` prerelease and Google Play `beta` track. Stable releases live in stable.yml.
+# Every push to main: image builds run alongside ci.yml; once ci.yml passes and every image is built, the `nightly` +
+# `sha-<commit>` tags are applied and (when the frontend changed) the nightly apps publish: rolling `nightly` prerelease
+# and Google Play `beta` track. Manual dispatches run checks.yml directly. Stable releases live in stable.yml.
 on:
   push:
     branches: [main]
@@ -64,10 +65,13 @@ jobs:
         uses: ./.github/actions/detect
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          workflow: nightly.yml
 
+  # Manual dispatches run CI inline; main pushes watch the parallel ci.yml run instead.
   ci:
     name: CI
     needs: detect
+    if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/checks.yml
     secrets:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -77,6 +81,58 @@ jobs:
       build-packages: ${{ needs.detect.outputs.build-packages }}
       frontend: ${{ needs.detect.outputs.frontend }}
       variants: ${{ needs.detect.outputs.variants }}
+
+  # Watches ci.yml for this commit and fails as soon as any CI job fails, so cancel-images stops image builds right away.
+  wait-ci:
+    name: Wait for CI
+    if: github.event_name == 'push'
+    runs-on: ubuntu-slim
+    timeout-minutes: 60
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for CI workflow on this commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          run_id=""
+          for _ in $(seq 1 24); do
+            run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&per_page=1" \
+              --jq '.workflow_runs[0].id // empty')
+            if [ -n "$run_id" ]; then
+              break
+            fi
+            sleep 5
+          done
+          if [ -z "$run_id" ]; then
+            echo "::error::No ci.yml run found for $GITHUB_SHA."
+            exit 1
+          fi
+          echo "Watching CI run https://github.com/$GITHUB_REPOSITORY/actions/runs/$run_id"
+
+          while true; do
+            run_json=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id")
+            status=$(jq -r '.status' <<< "$run_json")
+            conclusion=$(jq -r '.conclusion // empty' <<< "$run_json")
+
+            if [ "$status" = "completed" ]; then
+              if [ "$conclusion" = "success" ]; then
+                echo "CI passed."
+                exit 0
+              fi
+              echo "::error::CI finished with conclusion '$conclusion'."
+              exit 1
+            fi
+
+            failed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?filter=latest&per_page=100" \
+              --jq '[.jobs[] | select(.name != "Report failures" and (.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")) | .name] | join(", ")')
+            if [ -n "$failed" ]; then
+              echo "::error::CI job(s) failed: $failed"
+              exit 1
+            fi
+
+            sleep 10
+          done
 
   # ---- Images ----
 
@@ -193,8 +249,8 @@ jobs:
   # themselves always finish, so one run shows every failure. Nothing is cut midway: the images have no tag yet.
   cancel-images:
     name: Stop image builds
-    needs: ci
-    if: ${{ !cancelled() && needs.ci.result == 'failure' }}
+    needs: [ci, wait-ci]
+    if: ${{ !cancelled() && (needs.ci.result == 'failure' || needs.wait-ci.result == 'failure') }}
     concurrency:
       group: images-${{ github.run_id }}
       cancel-in-progress: true
@@ -203,11 +259,10 @@ jobs:
     steps:
       - run: echo "CI failed, so the image builds were cancelled." >> "$GITHUB_STEP_SUMMARY"
 
-  # Read by fix-ci.yml.
   report-failures:
     name: Report failures
-    needs: [ci, images]
-    if: ${{ always() && (needs.ci.result == 'failure' || needs.images.result == 'failure') }}
+    needs: images
+    if: ${{ always() && needs.images.result == 'failure' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -221,9 +276,12 @@ jobs:
   # The publication: only with CI green and every image built do `nightly` and `sha-<commit>` move, all together.
   tag-images:
     name: Tag images
-    needs: [ci, plan-images, images]
+    needs: [ci, wait-ci, plan-images, images]
     if: >-
-      !cancelled() && needs.ci.result == 'success' && needs.plan-images.result == 'success' &&
+      !cancelled() &&
+      (needs.ci.result == 'success' || needs.wait-ci.result == 'success') &&
+      needs.ci.result != 'failure' && needs.wait-ci.result != 'failure' &&
+      needs.plan-images.result == 'success' &&
       (needs.images.result == 'success' || needs.images.result == 'skipped') &&
       needs.plan-images.outputs.matrix != '[]'
     runs-on: ubuntu-latest
@@ -280,9 +338,10 @@ jobs:
   # Nightly apps: main pushes that affected the frontend, or a manual build-only dispatch (artifacts only).
   apps:
     name: Nightly apps
-    needs: [detect, ci]
+    needs: [detect, ci, wait-ci]
     if: >-
-      needs.ci.result == 'success' && (
+      (needs.ci.result == 'success' || needs.wait-ci.result == 'success') &&
+      needs.ci.result != 'failure' && needs.wait-ci.result != 'failure' && (
         (github.event_name == 'push' && needs.detect.outputs.frontend == 'true') ||
         (github.event_name == 'workflow_dispatch' && inputs.platform != 'none'))
     permissions:

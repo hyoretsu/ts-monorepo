@@ -14,18 +14,20 @@ Delivery is split by trigger, so each run only contains what applies to it:
 
 | Workflow                 | Trigger                                                                                        | Does                                                                                                                                                                |
 | ------------------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`                 | pull request                                                                                   | checks (type-check, build, tests of the affected packages, script tests)                                                                                            |
-| `nightly.yml`            | push to `main`                                                                                 | CI and image builds together, then the image tags and the nightly apps                                                                                              |
+| `ci.yml`                 | pull request, push to `main`                                                                   | checks (type-check, build, tests of the affected packages, script tests) and failure reporting                                                                      |
+| `nightly.yml`            | push to `main` (parallel with `ci.yml`)                                                        | image builds alongside `ci.yml`, then tags, staging promotion and nightly apps once `ci.yml` passes                                                                 |
 | `stable.yml`             | manual (`workflow_dispatch`, input `version`), on `main`                                       | `preflight` (production settings), `verify` (the commit's CI verdict and images), `release` (version commit and tag), `promote` (image retag), `apps` (stable apps) |
 | `apps.yml`               | called by `nightly.yml` and `stable.yml` (`channel`, `platform`, `publish`, `variants`, `sha`) | plan, native builds, GitHub release, updater mirror, Google Play; `sha` selects the commit to build (default: the caller's)                                         |
 | `infra.yml`              | pull request / push to `main` touching `infra/cloud/**` or the Lambda sources, manual          | OpenTofu `fmt`, `validate`, `plan` and `apply` of the webhook edge ([Infrastructure (OpenTofu)](#infrastructure-opentofu))                                          |
 | `grafana-dashboards.yml` | push to `main` / pull request touching the dashboards or `infra/cloud/grafana`, manual         | OpenTofu `plan` (and `apply` outside pull requests) of the Grafana dashboards ([Grafana dashboards](#grafana-dashboards-opentofu))                                  |
 | `prune-caches.yml`       | after each `nightly.yml` run on `main`, manual                                                 | deletes the Actions caches that newer ones replaced ([Build cost](#build-cost-runner-minutes))                                                                      |
-| `fix-ci.yml`             | after a failed `nightly.yml` run on `main`, manual                                             | repeats the jobs that failed before their check ran, and opens a pull request with a fix for the others ([guide](ai-workflows.md))                                  |
+| `fix-ci.yml`             | after a failed `ci.yml` run on `main`, manual                                                  | repeats the jobs that failed before their check ran, and opens a pull request with a fix for the others ([guide](ai-workflows.md))                                  |
 
-`ci.yml` and `nightly.yml` both run the `.github/actions/detect` composite action (what is affected, for which variants) and then
-call `checks.yml` (the checks: build, Android build, native tests, script tests, type-check, tests and browser scenarios), whose
-`Passed` job is the verdict of the whole set. `nightly.yml` builds the Docker images directly in its `images` job.
+`ci.yml` runs the `.github/actions/detect` composite action (what is affected, for which variants) and calls
+`checks.yml` (the checks: build, Android build, native tests, script tests, type-check, tests and browser scenarios), whose
+`Passed` job is the verdict of the whole set. `nightly.yml` runs alongside `ci.yml` on `main` pushes: it runs `detect`
+against the last successful nightly run, builds the Docker images directly in its `images` job, and waits for `ci.yml`
+(stopping image builds as soon as any CI job fails). Manual dispatches of `nightly.yml` call `checks.yml` directly.
 
 Independent steps inside a job run concurrently: `parallel` for a self-contained group, `background` with `wait`/`wait-all` when a
 chain has to overlap others. Outputs and environment changes of a background step (the SOPS secrets included) exist only after the
@@ -33,7 +35,7 @@ wait, and composite actions cannot use these keywords internally, though a whole
 composite actions that use the same third-party action at the same time: each downloads it when it starts, and the downloads collide.
 Branding stays after the wait, because a variant reads it from the database whose address is one of those secrets.
 
-`nightly.yml` publishes only if CI passes (CI is called as a reusable workflow, so the checks run once per commit):
+`nightly.yml` publishes only if `ci.yml` passes:
 
 | Channel | Trigger                                         | Images                                                                        | Apps                                                      | Google Play        |
 | ------- | ----------------------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------ |
@@ -45,8 +47,8 @@ deploys containers to a server or runs database migrations: production migration
 server through the `migrate` service in `compose.production.yaml` (see
 [Migrations on deploy](#migrations-on-deploy)).
 
-Releasing: merge to `main` and wait for the main pipeline (`nightly.yml`, which runs the integration and E2E tests and
-publishes the `sha-<commit>` images) to finish, then run, on the `main` branch:
+Releasing: merge to `main` and wait for the `ci.yml` and `nightly.yml` runs of the commit (which run the integration and E2E tests and
+publish the `sha-<commit>` images) to finish, then run, on the `main` branch:
 
 ```sh
 gh workflow run stable.yml --ref main -f version=X.Y.Z
@@ -57,8 +59,8 @@ The run is five jobs:
 1. `preflight` checks what would otherwise fail only after the tag exists: `VITE_API_URL` and `VITE_APP_URL` of
    `.github/vars/prod.env` are HTTPS production URLs, and the Android signing key matches the published builds.
 2. `verify` refuses to start unless it runs on `main`, `X.Y.Z` is a plain version, `vX.Y.Z` does not exist yet and every
-   `sha-<current main commit>` image exists. It also requires the `CI / Passed` job of that commit's nightly run to have succeeded,
-   because the image tags alone prove nothing; the tests do not run again. It never waits: the nightly run must already be done.
+   `sha-<current main commit>` image exists. It also requires the `CI / Passed` job of that commit's `ci.yml` run to have succeeded,
+   because the image tags alone prove nothing; the tests do not run again. It never waits: the CI and nightly runs must already be done.
 3. `release` runs `.github/scripts/set-version.py` (the frontend `package.json`, the root one when it declares a `version`, the Tauri config, the app crates and
    their `Cargo.lock` entries), commits `chore(release): vX.Y.Z [skip ci]`, tags it `vX.Y.Z` and pushes `main` and the tag in one
    atomic push. If `main` moved meanwhile the push fails and nothing is published. This is the point of no return.
@@ -125,10 +127,10 @@ The images build while CI runs and are pushed by digest, without a tag. Only whe
 in the registry. When CI fails, `cancel-images` stops the image builds still running, while every check finishes, so one run shows all
 the failures. Do not prune untagged versions blindly: the per-platform manifests of tagged images are untagged too.
 
-When a check or an image build fails, `.github/actions/report-failures` (run by `ci.yml` and `nightly.yml`) writes a report to the run summary and
+When a check fails in `ci.yml`, `.github/actions/report-failures` writes a report to the run summary and
 to the `ci-failures` artifact: each failed job, the relevant part of its log and the command that repeats it. The command comes from the
 names of the job and its step (`scripts/testing/ci-failures.ts`), so rename them there too. On `main`, `fix-ci.yml` then
-opens a pull request with a fix, once its credentials exist ([guide](ai-workflows.md#fixing-failed-ci-runs)).
+opens a pull request with a fix, once its credentials exist ([guide](ai-workflows.md#fixing-failed-ci-runs)). Image build failures in `nightly.yml` write their own failure report without triggering `fix-ci.yml`.
 
 Backend changes select API and worker; frontend changes select the web image. Turbo detects
 transitive dependents. Manual dispatch (`nightly.yml`, published only if CI passes) selects `all`, `backend`, `worker` or
