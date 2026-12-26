@@ -31,6 +31,9 @@ services:
     <<: [*runtime, *after-migrate]
     image: *backend-image
     ports: ["127.0.0.1:3333:3333"]
+    environment:
+      # The port is only reachable from this host, so every connection comes from its reverse proxy through the Docker gateway.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12,192.168.0.0/16,10.0.0.0/8}
   # The worker image runs dist/worker.js (backend/Dockerfile.worker).
   worker:
     <<: [*runtime, *after-migrate]
