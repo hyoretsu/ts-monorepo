@@ -11,7 +11,7 @@ import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 import { AlwaysOnSampler, BatchSpanProcessor } from "@opentelemetry/sdk-trace";
 import { getOperationRoute, markCurrentOperationFailed, operation, otlpEndpoint } from "./index";
-import { operationalLog } from "./log-record";
+import { allowQueues, operationalLog } from "./log-record";
 import { installPrettyConsole, prettyRecord } from "./pretty";
 
 let sdk: NodeSDK | undefined;
@@ -20,7 +20,8 @@ const prettyArgs = (args: unknown[], method: "error") => {
 	return line === undefined ? args : [line];
 };
 let restoreConsole: (() => void)[] = [];
-export function initialize(service: "api" | "worker", project: string) {
+export function initialize(service: "api" | "worker", project: string, queues: readonly string[] = []) {
+	allowQueues(queues);
 	const base = otlpEndpoint();
 	process.env.OTEL_SERVICE_NAME = `${project}-${service}`;
 	if (!base) {

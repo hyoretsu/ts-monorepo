@@ -2,6 +2,7 @@ import "./setup";
 import { afterAll, expect, test } from "bun:test";
 import { ProcessExample } from "../src/modules/example/useCases/ProcessExample";
 import { server } from "../src/server";
+import { brokerQueues } from "../src/shared/infra/broker/queues";
 import { RabbitMqBroker } from "../src/shared/infra/broker/RabbitMqBroker";
 import { cache } from "../src/shared/infra/cache";
 import { OutboxPublisher } from "../src/shared/infra/outbox/PrismaOutbox";
@@ -48,8 +49,10 @@ test("authenticated creation reaches worker and remains isolated by user", async
 	if (creation.status !== 200) throw new Error(JSON.stringify(created));
 	expect(created.name).toBe("E2E record");
 	const processor = new ProcessExample(createPrismaUnitOfWork(db));
-	await broker.consume("process-example", "example.created", event => processor.execute(event));
-	await broker.consume("cache-invalidation", "example.*", event =>
+	await broker.consume("process-example", brokerQueues["process-example"], event =>
+		processor.execute(event),
+	);
+	await broker.consume("cache-invalidation", brokerQueues["cache-invalidation"], event =>
 		cache.invalidate(`examples:${event.userId}`),
 	);
 	const publisher = new OutboxPublisher(db, broker);

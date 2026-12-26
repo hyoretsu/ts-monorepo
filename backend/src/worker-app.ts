@@ -4,6 +4,7 @@ import { shutdown as shutdownTelemetry } from "@template/observability/sdk";
 import { ProcessExample } from "./modules/example/useCases/ProcessExample";
 import { webhookHandlers } from "./modules/webhooks/infra/handlers";
 import { sqsWebhookQueue, WebhookQueueConsumer } from "./modules/webhooks/infra/WebhookQueueConsumer";
+import { brokerQueues } from "./shared/infra/broker/queues";
 import { RabbitMqBroker } from "./shared/infra/broker/RabbitMqBroker";
 import { cache } from "./shared/infra/cache";
 import { OutboxPublisher } from "./shared/infra/outbox/PrismaOutbox";
@@ -23,8 +24,8 @@ const shutdown = () => {
 };
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
-await broker.consume("process-example", "example.created", event => processor.execute(event));
-await broker.consume("cache-invalidation", "example.*", event =>
+await broker.consume("process-example", brokerQueues["process-example"], event => processor.execute(event));
+await broker.consume("cache-invalidation", brokerQueues["cache-invalidation"], event =>
 	cache.invalidate(`examples:${event.userId}`),
 );
 let observedAt = 0;

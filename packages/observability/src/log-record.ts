@@ -8,6 +8,11 @@ const operationalTypes = new Set([
 	"outbox_batch",
 	"cache_operation",
 ]);
+const knownQueues = new Set<string>();
+/** Queue names a record may export; any other becomes "unknown". They must come from the application's finite registry. */
+export function allowQueues(names: readonly string[]) {
+	for (const name of names) knownQueues.add(name);
+}
 /** Do not forward free text, error messages, filenames, identifiers or arbitrary object keys. */
 export function operationalLog(args: unknown[]) {
 	let record: Record<string, unknown> | undefined;
@@ -68,8 +73,8 @@ function performanceFields(record: Record<string, unknown> | undefined, type: st
 	if (record.outcome === "ok" || record.outcome === "error") fields.outcome = record.outcome;
 	if (typeof record.result === "string" && ["hit", "miss", "bypass"].includes(record.result))
 		fields.result = record.result;
-	const queues = new Set(["cache-invalidation", "process-example"]);
-	if (typeof record.queue === "string") fields.queue = queues.has(record.queue) ? record.queue : "unknown";
+	if (typeof record.queue === "string")
+		fields.queue = knownQueues.has(record.queue) ? record.queue : "unknown";
 	if (typeof record.completed === "boolean") fields.completed = record.completed;
 	if (
 		typeof record.method === "string" &&

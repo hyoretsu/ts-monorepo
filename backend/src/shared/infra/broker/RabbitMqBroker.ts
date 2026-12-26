@@ -8,6 +8,7 @@ import {
 import amqp, { type ChannelModel, type ConfirmChannel, type ConsumeMessage } from "amqplib";
 import type { DomainEvent, EventBroker } from "@/shared/types/events";
 import { serviceExchange, serviceKey } from "../service-namespace";
+import { brokerQueues } from "./queues";
 
 type Handler = (event: DomainEvent) => Promise<void>;
 export class RabbitMqBroker implements EventBroker {
@@ -40,8 +41,8 @@ export class RabbitMqBroker implements EventBroker {
 			await channel.assertExchange(serviceExchange("events"), "topic", { durable: true });
 			await channel.prefetch(Number(process.env.RABBITMQ_PREFETCH ?? 1));
 			this.channel = channel;
-			await this.topology(channel, "process-example", "example.created");
-			await this.topology(channel, "cache-invalidation", "example.*");
+			for (const [name, pattern] of Object.entries(brokerQueues))
+				await this.topology(channel, name, pattern);
 			for (const [name, registration] of this.handlers)
 				await this.register(channel, name, registration.pattern, registration.handler);
 			return channel;
