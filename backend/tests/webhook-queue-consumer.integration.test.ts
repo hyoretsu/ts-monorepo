@@ -103,4 +103,51 @@ describe("WebhookQueueConsumer", () => {
 		await consumer.drain([message("1", envelope()), message("2", envelope())]);
 		expect(deleted).toEqual(["2"]);
 	});
+
+	test("stopping ends the long poll but finishes and deletes the batch in progress", async () => {
+		const started = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const deleted: string[] = [];
+		const errors: unknown[] = [];
+		const handler: WebhookHandler = {
+			enabled: () => true,
+			handle: async () => {
+				started.resolve();
+				await finish.promise;
+			},
+			verify: () => true,
+		};
+		let batches = [[message("1", envelope())]];
+		const queue = {
+			delete: async (ids: { id: string }[]) => void deleted.push(...ids.map(({ id }) => id)),
+			receive: (signal: AbortSignal) => {
+				const [batch, ...rest] = batches;
+				batches = rest;
+				if (batch) return Promise.resolve(batch);
+				return new Promise<Message[]>((_, reject) => {
+					signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+					polling.resolve();
+				});
+			},
+		};
+		const polling = Promise.withResolvers<void>();
+		const busy = new WebhookQueueConsumer(queue, { x: handler }, error => errors.push(error));
+		void busy.run();
+		await started.promise;
+		let stopped = false;
+		const stopping = busy.stop().then(() => {
+			stopped = true;
+		});
+		await Bun.sleep(20);
+		expect(stopped).toBe(false);
+		finish.resolve();
+		await stopping;
+		expect(deleted).toEqual(["1"]);
+
+		const idle = new WebhookQueueConsumer(queue, { x: handler }, error => errors.push(error));
+		void idle.run();
+		await polling.promise;
+		await idle.stop();
+		expect(errors).toEqual([]);
+	});
 });

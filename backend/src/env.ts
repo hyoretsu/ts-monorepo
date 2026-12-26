@@ -56,6 +56,7 @@ export const envSchema = t.Object({
 	S3_PREFIX: t.Optional(t.String()),
 	S3_SECRET_ACCESS_KEY: t.Optional(t.String()),
 	SERVICE_NAMESPACE: t.Optional(t.String()),
+	SHUTDOWN_TIMEOUT_MS: t.Optional(t.Numeric({ default: "15000" })),
 	STATIC_DIR: t.Optional(
 		t.String({
 			default: path.resolve(__dirname, "..", "static"),

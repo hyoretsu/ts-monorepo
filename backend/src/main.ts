@@ -1,13 +1,10 @@
-import { initialize, shutdown } from "@template/observability/sdk";
+import { initialize } from "@template/observability/sdk";
 import { projectName } from "./shared/infra/service-namespace";
+import { onShutdown } from "./shared/infra/shutdown";
 
 initialize("api", projectName);
-process.on("SIGTERM", async () => {
-	await shutdown();
-	process.exit(0);
-});
-process.on("SIGINT", async () => {
-	await shutdown();
-	process.exit(0);
-});
-await import("./api");
+// Imported after the SDK starts, so the application modules are instrumented.
+const api = import("./api");
+// Without arguments `stop` takes no new connections and resolves once the requests in flight are answered.
+onShutdown({ drain: async () => (await api).server.stop() });
+await api;

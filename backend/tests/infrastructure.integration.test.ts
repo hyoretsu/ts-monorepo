@@ -172,6 +172,39 @@ test("broker retries failed handlers into a dead-letter queue", async () => {
 		await broker.close();
 	}
 });
+test("draining the broker finishes the message in progress and takes no other", async () => {
+	const broker = new RabbitMqBroker();
+	const queue = `drain-${crypto.randomUUID()}`;
+	const started = Promise.withResolvers<void>();
+	const finish = Promise.withResolvers<void>();
+	const handled: string[] = [];
+	await broker.consume(queue, "test.drain", async event => {
+		started.resolve();
+		await finish.promise;
+		handled.push(event.id);
+	});
+	const event = { aggregateId: "item", payload: {}, type: "test.drain", userId: "owner" };
+	await broker.publish({ ...event, id: "first" });
+	await started.promise;
+	const draining = broker.drain();
+	await broker.publish({ ...event, id: "second" });
+	await Bun.sleep(200);
+	finish.resolve();
+	await draining;
+	await broker.close();
+	expect(handled).toEqual(["first"]);
+
+	const connection = await amqp.connect(process.env.RABBITMQ_URL!);
+	const channel = await connection.createChannel();
+	try {
+		// The first message was acknowledged before the connection closed: only the second remains.
+		const remaining = await channel.get(serviceKey(queue), { noAck: true });
+		expect(remaining && JSON.parse(remaining.content.toString()).id).toBe("second");
+		expect(await channel.get(serviceKey(queue), { noAck: true })).toBe(false);
+	} finally {
+		await connection.close();
+	}
+});
 
 test("nested unit of work shares rollback and discards afterCommit effects", async () => {
 	const id = crypto.randomUUID();

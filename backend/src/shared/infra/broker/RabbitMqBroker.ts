@@ -17,6 +17,8 @@ export class RabbitMqBroker implements EventBroker {
 	private connecting?: Promise<ConfirmChannel>;
 	private stopped = false;
 	private reconnectTimer?: ReturnType<typeof setTimeout>;
+	private consumers: { channel: ConfirmChannel; tag: string }[] = [];
+	private readonly inFlight = new Set<Promise<void>>();
 	private readonly handlers = new Map<string, { pattern: string; handler: Handler }>();
 	private async connect() {
 		if (this.channel) return this.channel;
@@ -43,6 +45,7 @@ export class RabbitMqBroker implements EventBroker {
 			this.channel = channel;
 			for (const [name, pattern] of Object.entries(brokerQueues))
 				await this.topology(channel, name, pattern);
+			this.consumers = [];
 			for (const [name, registration] of this.handlers)
 				await this.register(channel, name, registration.pattern, registration.handler);
 			return channel;
@@ -76,14 +79,21 @@ export class RabbitMqBroker implements EventBroker {
 		await channel.bindQueue(queue, serviceExchange("events"), pattern);
 	}
 	private async register(channel: ConfirmChannel, name: string, pattern: string, handler: Handler) {
+		// Publishing may still reconnect while draining, but must not take new messages.
+		if (this.stopped) return;
 		await this.topology(channel, name, pattern);
 		const queue = serviceKey(name);
-		await channel.consume(
+		const { consumerTag } = await channel.consume(
 			queue,
 			/* @otel-ignore */ message => {
-				if (message) void this.handle(channel, name, queue, message, handler);
+				if (!message) return;
+				const delivery = this.handle(channel, name, queue, message, handler).finally(() =>
+					this.inFlight.delete(delivery),
+				);
+				this.inFlight.add(delivery);
 			},
 		);
+		this.consumers.push({ channel, tag: consumerTag });
 	}
 	private send(channel: ConfirmChannel, queue: string, message: ConsumeMessage, attempts: number) {
 		return new Promise<void>((resolve, reject) =>
@@ -187,10 +197,24 @@ export class RabbitMqBroker implements EventBroker {
 			),
 		);
 	}
+	/** Stops consuming and resolves once every delivered message is settled; publishing keeps working until `close`. */
+	async drain() {
+		this.stopped = true;
+		if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+		await this.connecting?.catch(() => undefined);
+		// A closed channel has nothing to cancel: the broker already requeued its messages.
+		await Promise.allSettled(this.consumers.map(async ({ channel, tag }) => channel.cancel(tag)));
+		await Promise.allSettled(this.inFlight);
+	}
 	async close() {
 		this.stopped = true;
 		if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
 		await this.connecting?.catch(() => undefined);
-		await this.connection?.close();
+		// Closing the channel first waits for the broker to process its last acknowledgements; closing only the connection
+		// drops them and redelivers messages already handled.
+		const { channel, connection } = this;
+		this.channel = undefined;
+		await channel?.close().catch(() => undefined);
+		await connection?.close().catch(() => undefined);
 	}
 }

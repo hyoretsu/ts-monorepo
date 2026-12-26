@@ -1,4 +1,4 @@
-import { captureContext, linkedOperation, recordOutboxBacklog } from "@template/observability";
+import { captureContext, enabled, linkedOperation, recordOutboxBacklog } from "@template/observability";
 import type { TxClient } from "@/shared/repositories/UnitOfWork";
 import type { DomainEvent, EventBroker } from "@/shared/types/events";
 import { type DatabaseClient, queryRaw } from "../sql";
@@ -17,6 +17,8 @@ export class PrismaOutbox {
 	}
 }
 export class OutboxPublisher {
+	private stopped = false;
+	private loop?: Promise<void>;
 	constructor(
 		private readonly db: DatabaseClient,
 		private readonly broker: EventBroker,
@@ -64,5 +66,30 @@ export class OutboxPublisher {
 		} catch {
 			/* Backlog is informational. */
 		}
+	}
+	run(pollIntervalMs = 500) {
+		this.loop ??= this.poll(pollIntervalMs);
+		return this.loop;
+	}
+	/** @otel-ignore The loop's lifetime is not an operation; each publication batch has its own budget. */
+	private async poll(pollIntervalMs: number) {
+		let observedAt = 0;
+		while (!this.stopped) {
+			if (enabled() && Date.now() - observedAt >= 15_000) {
+				observedAt = Date.now();
+				await this.recordBacklog();
+			}
+			try {
+				await this.publishBatch();
+			} catch (error) {
+				console.error("Outbox publication failed", error);
+			}
+			if (!this.stopped) await Bun.sleep(pollIntervalMs);
+		}
+	}
+	/** Resolves once the batch in progress is published and recorded. */
+	async stop() {
+		this.stopped = true;
+		await this.loop;
 	}
 }

@@ -6,3 +6,5 @@ assertProductionSecrets();
 server.listen(process.env.PORT || 3333);
 
 console.log(`🦊 Elysia is running at ${app.server?.hostname}:${app.server?.port}`);
+
+export { server };
