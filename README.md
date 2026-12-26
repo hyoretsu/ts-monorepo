@@ -214,10 +214,10 @@ The collector keeps errors, traces over two seconds and 10% of the rest. Request
 
 ### Back closes the dialog, not the page
 
-Each open dialog adds one history entry. Back closes only the topmost one, and closing a dialog any other way consumes its entry.
+Each open dialog adds one history entry. Back closes only the topmost one, and closing a dialog any other way consumes its entry. A dialog opened from a direct link closes onto its parent page.
 
 - **Why it helps:** the Android Back button does what people expect, including with nested dialogs, and leaves no phantom steps in the history.
-- **Limits:** applies to anything built on the shared `Dialog`.
+- **Limits:** applies to anything built on the shared `Dialog`. The direct-link fallback covers dialogs kept in a query parameter.
 - **Source:** [`dialog-history.ts`](frontend/src/lib/dialog-history.ts)
 
 ### Overlays that handle scrolling and mobile keyboards
@@ -248,6 +248,20 @@ Inputs update locally at once and notify their parent after a short delay. Forms
 
 - **Why it helps:** large forms do not re-render on every key, and pressing Enter quickly does not lose the last characters.
 - **Source:** [`use-debounced-input.ts`](frontend/src/hooks/use-debounced-input.ts)
+
+### Card grids that stay aligned
+
+`AlignedGrid` uses CSS subgrid to give every card in a row the same sections. If one card has a due date or a notice, the others reserve that space; if none does, it collapses.
+
+- **Why it helps:** rows line up without fixed heights that break when the content changes.
+- **Source:** [`AlignedGrid.tsx`](frontend/src/components/ui/AlignedGrid.tsx)
+
+### One web image for every environment
+
+The page loads its API address from `/config.js`, which each deployment supplies. A production build without one stops with a clear error instead of calling `localhost`.
+
+- **Why it helps:** the image tested in staging is the one that reaches production.
+- **Source:** [`runtime-config.ts`](frontend/src/lib/runtime-config.ts), [guide](docs/development/cd.md)
 
 ### White-label builds from one codebase
 
@@ -388,7 +402,6 @@ bun run test
 - **Replace the owner-specific values:** SOPS recipients, `CODEOWNERS`, `GRAFANA_URL`, the Argo CD repository URL and the hostnames in `compose.yaml`.
 - **Fill in the CI settings:** `VITE_API_URL` and `VITE_APP_URL` are empty in `.github/vars`, so app builds fail until you set them for both environments.
 - **Set your own auth secret:** `BETTER_AUTH_SECRETS` falls back to a public development value if it is missing.
-- **Connect the web app's runtime configuration:** the deployments provide `/config.js`, but the page does not load it yet. The production web image therefore has no API URL.
 - **Review the external CI actions:** some workflows use `hyoretsu/gh-actions` at `@main`.
 - **Expect scaffolding in places:** permissions, storage and database seeding are starting points, and the cloud and Kubernetes setup needs your own accounts.
 
