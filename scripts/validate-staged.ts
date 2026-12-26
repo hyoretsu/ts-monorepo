@@ -52,13 +52,13 @@ if (secretProblems.length) {
 	process.exit(1);
 }
 
-const manifests = [
-	"backend/package.json",
-	"frontend/package.json",
-	"packages/sql/package.json",
-	"packages/domain/package.json",
-	"packages/observability/package.json",
-];
+const manifests = Bun.spawnSync([
+	...["git", "ls-files", "--"],
+	...["backend/package.json", "frontend/package.json", ":(glob)packages/*/package.json"],
+])
+	.stdout.toString()
+	.split("\n")
+	.filter(Boolean);
 const packages = manifests.flatMap(path => {
 	const result = Bun.spawnSync(["git", "show", `:${path}`]);
 	if (result.exitCode) return [];
