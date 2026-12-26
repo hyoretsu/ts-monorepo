@@ -15,14 +15,29 @@ spec:
       labels:
         app.kubernetes.io/name: ts-monorepo-worker
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
           image: ghcr.io/hyoretsu/ts-monorepo_worker
           # nightly is a moving tag: IfNotPresent would keep the node's stale copy.
           imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
           envFrom:
             - secretRef:
                 name: ts-monorepo-env
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
           resources:
             requests: { cpu: 50m, memory: 256Mi }
             limits: { memory: 512Mi }
+      volumes:
+        - name: tmp
+          emptyDir: {}

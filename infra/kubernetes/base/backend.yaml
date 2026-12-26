@@ -16,11 +16,21 @@ spec:
       labels:
         app.kubernetes.io/name: ts-monorepo-backend
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: backend
           image: ghcr.io/hyoretsu/ts-monorepo_backend
           # nightly is a moving tag: IfNotPresent would keep the node's stale copy.
           imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
           ports:
             - name: http
               containerPort: 3333
@@ -30,6 +40,8 @@ spec:
           envFrom:
             - secretRef:
                 name: ts-monorepo-env
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
           startupProbe:
             httpGet: { path: /health, port: http }
             periodSeconds: 3
@@ -44,6 +56,9 @@ spec:
           resources:
             requests: { cpu: 100m, memory: 384Mi }
             limits: { memory: 768Mi }
+      volumes:
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

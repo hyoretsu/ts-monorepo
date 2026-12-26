@@ -34,6 +34,8 @@ RUN --mount=type=secret,id=DATABASE_URL,env=DATABASE_URL bunx turbo -F backend b
 
 FROM oven/bun:1.4.4 AS runtime
 
+ENV NODE_ENV=production
+
 WORKDIR /app
 
 COPY --from=build /app/node_modules ./node_modules
@@ -52,6 +54,9 @@ COPY --from=build /app/packages/observability ./packages/observability
 WORKDIR /app/backend
 
 RUN mkdir -p static
+
+# The image's `bun` user, by number so Kubernetes can check runAsNonRoot. The application files stay owned by root.
+USER 1000:1000
 
 EXPOSE 3333
 

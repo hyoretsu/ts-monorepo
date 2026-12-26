@@ -1,17 +1,27 @@
-# IMAGE_TAG selects the release channel: `stable` (version tags, default) or `nightly` (every main build).
-# Pin BACKEND_IMAGE / WORKER_IMAGE / FRONTEND_IMAGE by digest for real deploys.
+# IMAGE_REPOSITORY (registry/owner/repository) and IMAGE_TAG select every image: `stable` (releases, default), `nightly` (every
+# main build), `X.Y.Z` or `sha-<commit>`. BACKEND_IMAGE / WORKER_IMAGE / FRONTEND_IMAGE override one service, to pin it by digest.
 # `.env` comes from `sops decrypt --output .env infra/compose/production.enc.env` (docs/development/secrets.md).
 name: template-production
+# Unprivileged, without capabilities, on a read-only root filesystem: only /tmp is writable.
+x-hardened: &hardened
+  init: true
+  user: "1000:1000"
+  read_only: true
+  tmpfs: ["/tmp"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
 x-runtime: &runtime
+  <<: *hardened
   env_file: .env
   restart: unless-stopped
-x-backend-image: &backend-image ${BACKEND_IMAGE:-ghcr.io/owner/repository_backend:${IMAGE_TAG:-stable}}
+x-backend-image: &backend-image ${BACKEND_IMAGE:-${IMAGE_REPOSITORY:-ghcr.io/hyoretsu/ts-monorepo}_backend:${IMAGE_TAG:-stable}}
 x-after-migrate: &after-migrate
   depends_on:
     migrate:
       condition: service_completed_successfully
 services:
   migrate:
+    <<: *hardened
     env_file: .env
     image: *backend-image
     restart: "no"
@@ -21,11 +31,14 @@ services:
     <<: [*runtime, *after-migrate]
     image: *backend-image
     ports: ["127.0.0.1:3333:3333"]
+  # The worker image runs dist/worker.js (backend/Dockerfile.worker).
   worker:
     <<: [*runtime, *after-migrate]
-    image: ${WORKER_IMAGE:?Set WORKER_IMAGE}
+    image: ${WORKER_IMAGE:-${IMAGE_REPOSITORY:-ghcr.io/hyoretsu/ts-monorepo}_worker:${IMAGE_TAG:-stable}}
+  # No env_file: the web container serves public files and must never hold the backend's secrets.
   frontend:
-    image: ${FRONTEND_IMAGE:?Set FRONTEND_IMAGE}
+    <<: *hardened
+    image: ${FRONTEND_IMAGE:-${IMAGE_REPOSITORY:-ghcr.io/hyoretsu/ts-monorepo}_frontend:${IMAGE_TAG:-stable}}
     restart: unless-stopped
     ports: ["127.0.0.1:3000:3000"]
     volumes:

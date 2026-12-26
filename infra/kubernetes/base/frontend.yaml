@@ -16,11 +16,21 @@ spec:
       labels:
         app.kubernetes.io/name: ts-monorepo-frontend
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: frontend
           image: ghcr.io/hyoretsu/ts-monorepo_frontend
           # nightly is a moving tag: IfNotPresent would keep the node's stale copy.
           imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
           ports:
             - name: http
               containerPort: 3000

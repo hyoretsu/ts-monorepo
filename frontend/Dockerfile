@@ -49,4 +49,7 @@ ENV SERVER_FALLBACK_PAGE=/public/index.html
 # Only adds a Cache-Control override for /config.js; every other option comes from the SERVER_* variables.
 ENV SERVER_CONFIG_FILE=/sws.toml
 
+# The image has no users: any unprivileged number works, and port 3000 needs no privilege.
+USER 1000:1000
+
 EXPOSE 3000
