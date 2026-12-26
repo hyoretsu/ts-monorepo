@@ -1,10 +1,10 @@
 terraform {
   required_version = ">= 1.8"
   required_providers {
-    aws        = { source = "hashicorp/aws", version = "~> 5.0" }
+    aws        = { source = "hashicorp/aws", version = "~> 6.28" }
     cloudflare = { source = "cloudflare/cloudflare", version = "~> 5.0" }
   }
-  # State lives in a Cloudflare R2 bucket (created by hand). Bucket, credentials and endpoint come from CI:
+  # State lives in a Cloudflare R2 bucket (created by infra/cloud/bootstrap). Bucket, credentials and endpoint come from CI:
   # `-backend-config=bucket=...`, `access_key`/`secret_key` and AWS_ENDPOINT_URL_S3.
   backend "s3" {
     key                         = "ts-monorepo/prod/webhook-edge.tfstate"
@@ -34,6 +34,12 @@ variable "webhook_secret" {
   sensitive = true
 }
 
+variable "alarm_topic_arns" {
+  type        = list(string)
+  default     = []
+  description = "SNS topics the queue alarms notify (ALARM_TOPIC_ARNS of .github/vars/prod.env). With none, the alarms notify nobody."
+}
+
 variable "base_domain" {
   type        = string
   description = "Cloudflare zone of the project; the webhook is served from webhook.<base_domain>."
@@ -54,10 +60,11 @@ provider "aws" {
 }
 
 module "webhook_edge" {
-  source        = "../../modules/webhook-edge"
-  name_prefix   = "ts-monorepo-prod"
-  lambda_bundle = var.lambda_bundle
-  secret_env    = { WEBHOOK_SECRET = var.webhook_secret }
+  source           = "../../modules/webhook-edge"
+  name_prefix      = "ts-monorepo-prod"
+  lambda_bundle    = var.lambda_bundle
+  secret_env       = { WEBHOOK_SECRET = var.webhook_secret }
+  alarm_topic_arns = var.alarm_topic_arns
 }
 
 module "webhook_domain" {

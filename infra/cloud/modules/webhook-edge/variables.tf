@@ -16,8 +16,9 @@ variable "secret_env" {
 }
 
 variable "alarm_topic_arns" {
-  type    = list(string)
-  default = []
+  type        = list(string)
+  default     = []
+  description = "SNS topics notified by the alarms. Empty: the alarms change state but notify nobody."
 }
 
 variable "visibility_timeout_seconds" {

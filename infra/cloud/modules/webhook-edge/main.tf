@@ -1,7 +1,8 @@
 terraform {
   required_version = ">= 1.8"
   required_providers {
-    aws     = { source = "hashicorp/aws", version = "~> 5.0" }
+    # 6.28 added `invoked_via_function_url` to aws_lambda_permission.
+    aws     = { source = "hashicorp/aws", version = "~> 6.28" }
     archive = { source = "hashicorp/archive", version = "~> 2.4" }
   }
 }
@@ -102,6 +103,16 @@ resource "aws_lambda_permission" "url" {
   function_name          = aws_lambda_function.webhooks.function_name
   principal              = "*"
   function_url_auth_type = "NONE"
+}
+
+# Function URLs created since October 2025 also need lambda:InvokeFunction, limited here to calls through the URL.
+# https://docs.aws.amazon.com/lambda/latest/dg/urls-auth.html
+resource "aws_lambda_permission" "url_invoke" {
+  statement_id             = "AllowPublicInvokeViaFunctionUrl"
+  action                   = "lambda:InvokeFunction"
+  function_name            = aws_lambda_function.webhooks.function_name
+  principal                = "*"
+  invoked_via_function_url = true
 }
 
 # Policy of the worker's identity (attached to its IAM user below).
