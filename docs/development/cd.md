@@ -491,6 +491,8 @@ it creates the role that a workflow would assume. The role and environments are 
     `CLOUDFLARE_API_TOKEN`, see [Webhook edge and its stable domain](#webhook-edge-and-its-stable-domain)) and the variables `INFRA_ROLE_ARN`, `AWS_REGION`,
     `R2_ENDPOINT`, `TOFU_STATE_BUCKET`, `S3_BUCKET`, `S3_ENDPOINT`, `VITE_CDN_URL`, `CLOUDFLARE_ACCOUNT_ID`, `BASE_DOMAIN`. `github_owner`, `github_repository` and `name_prefix` come from the `origin` remote; set the `TF_VAR_*` to override them.
 
+    `apply` prints no outputs: it ends by running `infra:outputs`, which saves the ARN of the role CI assumes (`INFRA_ROLE_ARN`) to the gitignored `tmp/infra/bootstrap.env`.
+
     The bootstrap state is encrypted by OpenTofu itself (`encryption` block, AES-GCM with a key derived from the passphrase in
     `TF_SECRET`, expanded into `TF_ENCRYPTION`; `enforced = true` rejects a plaintext state). Commit
     `infra/cloud/bootstrap/terraform.tfstate` after each apply; backups (`*.backup`) stay ignored. The state holds the R2
@@ -572,7 +574,7 @@ bunx turbo run export --filter backend
 cd infra/cloud/envs/staging && tofu init -backend=false && tofu validate
 ```
 
-After the first workflow apply, run `bun run infra:outputs [staging|prod|all]`. It reads the remote state (R2 credentials from
+After the first workflow apply, run `bun run infra:outputs [bootstrap|staging|prod|all]` (`infra:bootstrap apply` and `adopt` also run it at the end, skipping environments not applied yet). It reads the remote state (R2 credentials from
 `tmp/r2-credentials.env`, bucket and endpoint from `gh variable get`) and writes the gitignored `tmp/infra/<env>.env` (mode 600, it
 holds a secret) with `WEBHOOK_URL`, `WEBHOOK_QUEUE_URL` and the worker's `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
 `AWS_REGION`. Then, by hand:

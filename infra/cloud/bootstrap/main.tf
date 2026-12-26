@@ -586,7 +586,3 @@ resource "github_actions_variable" "this" {
   variable_name = each.key
   value         = each.value
 }
-
-output "role_arn" {
-  value = aws_iam_role.infra.arn
-}
