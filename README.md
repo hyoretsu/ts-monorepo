@@ -278,7 +278,7 @@ The page loads its API address from `/config.js`, which each deployment supplies
 `bun run dev:up` runs services as an unprivileged user with a read-only filesystem and no capabilities. Each container sees only the source it needs, and never `.git`, CI files or infrastructure. Secrets are decrypted on the host and split per service.
 
 - **Why it helps:** a compromised frontend cannot plant a git hook, and is not given the backend's secrets.
-- **Limits:** development only; the production images do not have equivalent hardening. It expects Podman, an external `proxy` network and a label-based Caddy proxy.
+- **Limits:** it expects Podman, an external `proxy` network and a label-based Caddy proxy.
 - **Source:** [`compose.yaml`](compose.yaml), [`dev-up.ts`](scripts/dev-up.ts), [guide](docs/development/dev-stack.md)
 
 ### Dev containers that recover and migrate themselves
@@ -399,8 +399,9 @@ bun run test
 
 ## Before you adopt it
 
-- **Replace the owner-specific values:** SOPS recipients, `CODEOWNERS`, `GRAFANA_URL`, the Argo CD repository URL and the hostnames in `compose.yaml`.
+- **Replace the owner-specific values:** SOPS recipients, `CODEOWNERS`, `IMAGE_REPOSITORY` in `compose.production.yaml`, the image names and repository URL in `infra/kubernetes`, and the hostnames in `compose.yaml`.
 - **Fill in the CI settings:** `VITE_API_URL` and `VITE_APP_URL` are empty in `.github/vars`, so app builds fail until you set them for both environments.
+- **Create the release app:** `bun run infra:bootstrap apps` sets up the GitHub App that may push releases to the protected `main`.
 - **Set your own auth secret:** `BETTER_AUTH_SECRETS` falls back to a public development value if it is missing.
 - **Review the external CI actions:** some workflows use `hyoretsu/gh-actions` at `@main`.
 - **Expect scaffolding in places:** permissions, storage and database seeding are starting points, and the cloud and Kubernetes setup needs your own accounts.
