@@ -4,7 +4,7 @@ import amqp from "amqplib";
 import { ProcessExample } from "../src/modules/example/useCases/ProcessExample";
 import { AuthSecondaryStorage } from "../src/shared/infra/auth-secondary-storage";
 import { RabbitMqBroker } from "../src/shared/infra/broker/RabbitMqBroker";
-import { cache } from "../src/shared/infra/cache";
+import { cache, RedisCache } from "../src/shared/infra/cache";
 import { OutboxPublisher } from "../src/shared/infra/outbox/PrismaOutbox";
 import { serviceKey } from "../src/shared/infra/service-namespace";
 import { db } from "../src/shared/infra/sql";
@@ -101,6 +101,32 @@ test("invalidation wins against a concurrent cache fill", async () => {
 	release();
 	await pending;
 	expect(await cache.read(scope, "key", async () => "new")).toBe("new");
+});
+test("a cache read runs its loader once and propagates its error", async () => {
+	let calls = 0;
+	await expect(
+		cache.read(crypto.randomUUID(), "key", async () => {
+			calls++;
+			throw new Error("loader failed");
+		}),
+	).rejects.toThrow("loader failed");
+	expect(calls).toBe(1);
+});
+test("a cache read falls back to a single load when Redis fails before or after it", async () => {
+	const offline = new RedisCache("redis://127.0.0.1:1");
+	let calls = 0;
+	const load = async () => ++calls;
+	expect(await offline.read("scope", "key", load)).toBe(1);
+	expect(calls).toBe(1);
+	await offline.close();
+
+	const lost = new RedisCache();
+	const value = await lost.read(crypto.randomUUID(), "key", async () => {
+		await lost.close();
+		return load();
+	});
+	expect(value).toBe(2);
+	expect(calls).toBe(2);
 });
 test("revoked sessions never authorize from their Redis mirror", async () => {
 	const storage = new AuthSecondaryStorage();

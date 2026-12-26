@@ -21,32 +21,41 @@ export class RedisCache implements Cache {
 			},
 		});
 	}
+	/** Runs `load` at most once and propagates its errors; Redis failures only bypass the cache. */
 	async read<T>(scope: string, key: string, load: () => Promise<T>): Promise<T> {
 		const generationKey = serviceKey(`cache:${scope}:generation`);
+		let target: { entry: string; generation: string } | undefined;
 		try {
 			const generation = (await this.client.get(generationKey)) ?? "0";
 			const entry = serviceKey(`cache:${scope}:${generation}:${key}`);
 			const cached = await this.client.get(entry);
 			if (cached !== null) {
+				const value = JSON.parse(cached) as T;
 				recordCacheResult("hit");
-				return JSON.parse(cached) as T;
+				return value;
 			}
 			recordCacheResult("miss");
-			const value = await load();
-			// Generation check and write are atomic; an invalidation always wins.
-			await this.client.send("EVAL", [
-				"if (redis.call('GET',KEYS[1]) or '0')==ARGV[1] then return redis.call('SET',KEYS[2],ARGV[2],'EX',ARGV[3]) end; return nil",
-				"2",
-				generationKey,
-				entry,
-				generation,
-				JSON.stringify(value),
-				String(Number(process.env.CACHE_TTL_SECONDS ?? 60)),
-			]);
-			return value;
+			target = { entry, generation };
 		} catch {
-			return load();
+			recordCacheResult("bypass");
 		}
+		const value = await load();
+		if (target)
+			try {
+				// Generation check and write are atomic; an invalidation always wins.
+				await this.client.send("EVAL", [
+					"if (redis.call('GET',KEYS[1]) or '0')==ARGV[1] then return redis.call('SET',KEYS[2],ARGV[2],'EX',ARGV[3]) end; return nil",
+					"2",
+					generationKey,
+					target.entry,
+					target.generation,
+					JSON.stringify(value),
+					String(Number(process.env.CACHE_TTL_SECONDS ?? 60)),
+				]);
+			} catch {
+				/* The loaded value is still correct; only its caching failed. */
+			}
+		return value;
 	}
 	async invalidate(scope: string) {
 		await this.client.send("INCR", [serviceKey(`cache:${scope}:generation`)]);
