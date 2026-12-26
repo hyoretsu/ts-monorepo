@@ -40,7 +40,7 @@ for item in matrix:
         fragment = json.loads(updater_file.read_text())
         if fragment["version"] != os.environ["EXPECTED_VERSION"]:
             raise ValueError(f"Invalid updater fragment: {artifact}")
-        manifest = manifests.setdefault(item["variant"]["slug"] or "default", {})
+        manifest = manifests.setdefault(item["variant"]["slug"], {})
         # Android entries also carry `versionCode` and `sha256`; the desktop updater ignores platforms it does not run on.
         for platform, entry in fragment["platforms"].items():
             asset = entry.pop("asset")
@@ -55,14 +55,15 @@ for item in matrix:
         if site["version"] != os.environ["EXPECTED_VERSION"] or not (output / site["asset"]).exists():
             raise ValueError(f"Invalid site update: {artifact}")
         # The signed payload stays exactly as it is; the address is not signed because every file has its own hash.
-        (output / f"site-{item['variant']['slug'] or 'default'}.json").write_text(json.dumps({
+        (output / f"site{item['variant']['suffix']}.json").write_text(json.dumps({
             "payload": site["payload"], "signature": site["signature"],
             "url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{os.environ['RELEASE_TAG']}/{site['asset']}"}) + "\n")
     records.append(metadata)
-# Installed apps read updater-<variant>.json from the repository's latest release (stable) or from the
+# Installed apps read updater.json (or updater-<variant>.json) from the repository's latest release (stable) or from the
 # rolling `nightly` prerelease (nightly).
 for slug, platforms in manifests.items():
-    (output / f"updater-{slug}.json").write_text(json.dumps({
+    suffix = f"-{slug}" if slug else ""
+    (output / f"updater{suffix}.json").write_text(json.dumps({
         "version": os.environ["EXPECTED_VERSION"],
         "pub_date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "platforms": platforms}, indent=2) + "\n")

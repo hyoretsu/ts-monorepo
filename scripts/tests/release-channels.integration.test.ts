@@ -105,9 +105,7 @@ describe("release channels", () => {
 			RELEASE_TAG: "v1.2.3",
 		});
 		expect(result.output).toBe("");
-		const manifest = JSON.parse(
-			readFileSync(join(folder, "release-assets/updater-default.json"), "utf8"),
-		);
+		const manifest = JSON.parse(readFileSync(join(folder, "release-assets/updater.json"), "utf8"));
 		const url = "https://github.com/example/app/releases/download/v1.2.3";
 		expect(manifest.version).toBe("1.2.3");
 		expect(manifest.platforms).toEqual({
@@ -293,12 +291,12 @@ for (const bundle of args[args.indexOf("--bundles") + 1].split(",")) {
 	test("a nightly RPM moves its prerelease out of the version, which RPM requires", () => {
 		const { metadata, name } = buildLinux("0.0.0-nightly.16");
 		expect(metadata).toBe("0.0.0 0.nightly.16");
-		expect(name).toEndWith("-App-0.0.0-nightly.16-1.x86_64.rpm");
+		expect(name).toBe("App-0.0.0-nightly.16-1.x86_64.rpm");
 	});
 
 	test("a stable RPM keeps its version and the first release number", () => {
 		const { metadata, name } = buildLinux("1.0.0");
 		expect(metadata).toBe("1.0.0 1");
-		expect(name).toEndWith("-App-1.0.0-1.x86_64.rpm");
+		expect(name).toBe("App-1.0.0-1.x86_64.rpm");
 	});
 });
