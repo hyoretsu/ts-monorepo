@@ -64,8 +64,10 @@ test("every check that runs in CI can be repeated from the name of its job and s
 				await Bun.file(`${import.meta.dir}/../../.github/workflows/${name}.yml`).text(),
 			) as { jobs: Record<string, { name: string; steps?: { name?: string }[] }> }
 		).jobs;
-	const [checksWorkflow, nightlyWorkflow] = await Promise.all(["checks", "nightly"].map(workflow));
-	const jobs = [...Object.values(checksWorkflow), nightlyWorkflow.images!];
+	const [checksWorkflow, imagesWorkflow] = await Promise.all(["checks", "images"].map(workflow));
+	// nightly.yml calls images.yml from its "Build images" job, which prefixes the names.
+	const images = { ...imagesWorkflow.images!, name: `Build images / ${imagesWorkflow.images!.name}` };
+	const jobs = [...Object.values(checksWorkflow), images];
 	const values: Record<string, string> = {
 		"matrix.package": "backend",
 		"matrix.service": "worker",
