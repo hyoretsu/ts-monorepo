@@ -26,7 +26,7 @@ fills the values with `sops`.
 The shipped key names:
 
 - `backend/dev.enc.env`, `infra/compose/production.enc.env` and the Kubernetes `SopsSecret`s: the sensitive and
-  contributor-shared variables of the backend (`backend/src/env.ts`; `BETTER_AUTH_SECRETS`, `MAIL_*`, `RESEND_API_KEY`, `S3_*`,
+  contributor-shared variables of the backend (`backend/src/env.ts`; `BETTER_AUTH_SECRETS`, `SMTP_*`, `RESEND_API_KEY`, `S3_*`,
   `WEBHOOK_QUEUE_URL`, and `WEBHOOK_SECRET` for the webhook sources a project registers), plus, for the deployed environments, the ones a container needs (`API_URL`,
   `APP_URL`, `BETTER_AUTH_URL`, `CORS_WHITELIST`, `DATABASE_URL`, `RABBITMQ_URL`, `REDIS_URL`; compose also `NODE_ENV`).
 - `frontend/dev.enc.env`: `ANDROID_SHA256_FINGERPRINTS`, `APP_IDENTIFIER`, `APPLE_TEAM_ID`, `VITE_CDN_URL`.

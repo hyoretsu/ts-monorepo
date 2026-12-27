@@ -7,7 +7,7 @@ import { ResetPasswordEmail } from "@/modules/users/emails";
 import { prisma8Adapter } from "./auth-adapter";
 import { AuthSecondaryStorage } from "./auth-secondary-storage";
 import { VERIFIED_IP_HEADER } from "./elysia/clientIp";
-import { mailer } from "./mail";
+import { mailer, mailSender } from "./mail";
 import { TAURI_ORIGINS } from "./tauri-origins";
 
 const algorithm = "argon2id";
@@ -35,7 +35,7 @@ export const auth = betterAuth({
 			link.searchParams.set("token", new URL(url).searchParams.get("token") ?? "");
 			url = link.href;
 			await mailer.sendMail({
-				from: `"${emailBranding.name.replaceAll(/['"\r\n]/g, "")}" <${process.env.MAIL_USER}>`,
+				from: mailSender(emailBranding.name),
 				html: await render(ResetPasswordEmail({ name: user.name, url })),
 				subject: "Redefinição de senha",
 				text: `Olá, ${user.name}! Acesse o link para redefinir sua senha: ${url}. O link expira em 1 hora.`,
@@ -48,7 +48,7 @@ export const auth = betterAuth({
 			const link = new URL("/auth/verify-email/", emailBranding.siteUrl || process.env.APP_URL);
 			link.searchParams.set("token", new URL(url).searchParams.get("token") ?? "");
 			await mailer.sendMail({
-				from: process.env.MAIL_USER || "template@localhost",
+				from: mailSender(emailBranding.name),
 				subject: "Verify your email",
 				text: link.href,
 				to: user.email,

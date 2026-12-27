@@ -62,7 +62,7 @@ a missing response does not prove that the backend rolled back the operation.
 ## Development migration reload
 
 `bun run dev:up` (stop with `bun run dev:down`; never a bare `docker compose up`) runs the development stack of `compose.yaml` as four hardened containers: `prepare` (install, contract export, SDK generation, migrations), `backend`, `worker` and `frontend`. Services are unprivileged, read-only, without capabilities, and mount only the repository directories they read (never `.git`); SOPS secrets are decrypted on the host and each service receives only its own variables. See [the dev stack guide](development/dev-stack.md). Keep the backend processes on one schema lifecycle: a migration change restarts `prepare` only, which repeats the steps, and the services reload through their watchers.
-PostgreSQL, Redis, RabbitMQ and the mail server come from outside and are configured through each package's `local.enc.env` (or `.env`): `DATABASE_URL`, `REDIS_URL`, `RABBITMQ_URL`, `MAIL_*`.
+PostgreSQL, Redis, RabbitMQ and the mail server come from outside and are configured through each package's `local.enc.env` (or `.env`): `DATABASE_URL`, `REDIS_URL`, `RABBITMQ_URL`, `SMTP_*`.
 Compose derives container names from the project, so several checkouts can run side by side. The stack joins the external
 `proxy` network (`docker network create proxy`) with Caddy labels for
 `template.hyoretsu.com` (frontend, port 5173) and `template-api.hyoretsu.com` (API, port 3333); rename per project. Each site uses `caddy.import: "proxy {{upstreams PORT}}"`, the host `(proxy)` snippet (compression, rate limit, security headers, `vite_guard`, `X-Real-IP`), never a bare `caddy.reverse_proxy`; when a service also needs another import use `caddy.import_0`/`caddy.import_1`.

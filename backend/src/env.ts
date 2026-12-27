@@ -32,11 +32,6 @@ export const envSchema = t.Object({
 		default: "postgresql://postgres:password@localhost:5432/template",
 		format: "uri",
 	}),
-	MAIL_DRIVER: t.Literal("nodemailer", { default: "nodemailer" }),
-	MAIL_HOST: t.String({ default: "" }),
-	MAIL_PASS: t.String({ default: "" }),
-	MAIL_PORT: t.String({ default: "" }),
-	MAIL_USER: t.String({ default: "" }),
 	NODE_ENV: t.Optional(
 		t.Enum(NodeEnv, {
 			default: NodeEnv.Development,
@@ -57,6 +52,12 @@ export const envSchema = t.Object({
 	S3_SECRET_ACCESS_KEY: t.Optional(t.String()),
 	SERVICE_NAMESPACE: t.Optional(t.String()),
 	SHUTDOWN_TIMEOUT_MS: t.Optional(t.Numeric({ default: "15000" })),
+	SMTP_FROM: t.String({ default: "" }),
+	SMTP_HOST: t.String({ default: "" }),
+	SMTP_PASSWORD: t.String({ default: "" }),
+	SMTP_PORT: t.String({ default: "" }),
+	SMTP_SECURE: t.Optional(t.Union([t.Literal("true"), t.Literal("false")])),
+	SMTP_USER: t.String({ default: "" }),
 	STATIC_DIR: t.Optional(
 		t.String({
 			default: path.resolve(__dirname, "..", "static"),
