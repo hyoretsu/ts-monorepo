@@ -13,9 +13,13 @@ const env = process.env;
 // Importing SQL for OpenAPI/build generation must not require a running database.
 const pool = new Pool({
 	connectionString: env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/example",
+	// Without limits, one stuck query or an unreachable server holds its request and a pooled connection forever.
+	connectionTimeoutMillis: Number(env.DATABASE_CONNECTION_TIMEOUT_MS || 5000),
 	idleTimeoutMillis: Number(env.PRISMA_POOL_IDLE_TIMEOUT_MS || 30000),
 	max: Number(env.PRISMA_POOL_MAX || 20),
 	min: Number(env.PRISMA_POOL_MIN || 2),
+	query_timeout: Number(env.DATABASE_QUERY_TIMEOUT_MS || 15_000),
+	statement_timeout: Number(env.DATABASE_STATEMENT_TIMEOUT_MS || 15_000),
 });
 observePool(() => ({ idle: pool.idleCount, total: pool.totalCount, waiting: pool.waitingCount }));
 const telemetryEntities = new Set(
