@@ -23,6 +23,7 @@ Delivery is split by trigger, so each run only contains what applies to it:
 | `apps-publish.yml`       | called by `nightly.yml` and `stable.yml`, with that plan                               | GitHub release, updater mirror, Google Play, from the artifacts of the same run                                                                                     |
 | `infra.yml`              | pull request / push to `main` touching `infra/cloud/**` or the Lambda sources, manual  | OpenTofu `fmt`, `validate`, `plan` and `apply` of the webhook edge ([Infrastructure (OpenTofu)](#infrastructure-opentofu))                                          |
 | `grafana-dashboards.yml` | push to `main` / pull request touching the dashboards or `infra/cloud/grafana`, manual | OpenTofu `plan` (and `apply` outside pull requests) of the Grafana dashboards ([Grafana dashboards](#grafana-dashboards-opentofu))                                  |
+| `ci-telemetry.yml`       | after the workflows it lists, manual                                                   | exports the run to OpenTelemetry ([CI/CD telemetry](#cicd-telemetry))                                                                                               |
 | `prune-caches.yml`       | after each `nightly.yml` run on `main`, manual                                         | deletes the Actions caches that newer ones replaced ([Build cost](#build-cost-runner-minutes))                                                                      |
 | `fix-ci.yml`             | after a failed `ci.yml` run on `main`, manual                                          | repeats the jobs that failed before their check ran, and opens a pull request with a fix for the others ([guide](ai-workflows.md))                                  |
 
@@ -172,16 +173,17 @@ every non-empty `KEY=value` (comments and blank lines allowed, an empty value me
 `.github/secrets/<environment>.enc.yaml`, so a SOPS secret wins on a clash. Jobs read the values from the environment after the
 `sops-env` step; the file is never printed beyond the key names.
 
-| Key                                    | Used by                                                                                          |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `VITE_API_URL`, `VITE_APP_URL`         | native builds (`validate-build-urls.py` requires HTTPS); the web image only takes `VITE_APP_URL` |
-| `TAURI_UPDATER_PUBKEY`                 | desktop in-app updates                                                                           |
-| `S3_PREFIX`                            | updater mirror (`publish-updater-cdn.py`), optional folder                                       |
-| `APPLE_DEVELOPMENT_TEAM`               | iOS signing (with the `IOS_*` secrets)                                                           |
-| `GRAFANA_URL`, `GRAFANA_FOLDER_UID`    | `grafana-dashboards.yml` (staging file)                                                          |
-| `ALARM_TOPIC_ARNS`                     | `infra.yml`: SNS topics of the webhook alarms, a JSON list; empty notifies nobody                |
-| `AI_MODEL`, `AI_EFFORT` (staging only) | every workflow that runs an agent ([guide](ai-workflows.md))                                     |
-| `NIGHTLY_APP_PLATFORMS` (staging only) | nightly platforms; unset builds `windows,linux,android`                                          |
+| Key                                          | Used by                                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `VITE_API_URL`, `VITE_APP_URL`               | native builds (`validate-build-urls.py` requires HTTPS); the web image only takes `VITE_APP_URL` |
+| `TAURI_UPDATER_PUBKEY`                       | desktop in-app updates                                                                           |
+| `S3_PREFIX`                                  | updater mirror (`publish-updater-cdn.py`), optional folder                                       |
+| `APPLE_DEVELOPMENT_TEAM`                     | iOS signing (with the `IOS_*` secrets)                                                           |
+| `GRAFANA_URL`, `GRAFANA_FOLDER_UID`          | `grafana-dashboards.yml` (staging file)                                                          |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` (staging only) | `ci-telemetry.yml`; headers are the optional secret `OTEL_EXPORTER_OTLP_HEADERS`                 |
+| `ALARM_TOPIC_ARNS`                           | `infra.yml`: SNS topics of the webhook alarms, a JSON list; empty notifies nobody                |
+| `AI_MODEL`, `AI_EFFORT` (staging only)       | every workflow that runs an agent ([guide](ai-workflows.md))                                     |
+| `NIGHTLY_APP_PLATFORMS` (staging only)       | nightly platforms; unset builds `windows,linux,android`                                          |
 
 The remaining repository variables are written by `infra/cloud/bootstrap`: `INFRA_ROLE_ARN`, `AWS_REGION`, `R2_ENDPOINT` and
 `TOFU_STATE_BUCKET` (created or already known by OpenTofu, so a file would be a second copy), plus the public files bucket's `S3_BUCKET`, `S3_ENDPOINT` and
@@ -428,6 +430,16 @@ No admin credential is needed. Once, by hand, in Grafana: create a service accou
 it with `sops set .github/secrets/staging.enc.yaml '["GRAFANA_TOKEN"]' '"<token>"'`. If `GRAFANA_FOLDER_UID` names a folder that
 already exists, import it before the first apply (`tofu import grafana_folder.this <uid>` in `infra/cloud/grafana`, with
 `GRAFANA_URL`, `GRAFANA_AUTH` and the R2 backend settings).
+
+### CI/CD telemetry
+
+`ci-telemetry.yml` runs after each workflow it lists and sends the run to `OTEL_EXPORTER_OTLP_ENDPOINT`: a trace (workflow, job,
+queue and step spans) and metrics (durations, queue time, status and estimated billable minutes). Without the endpoint it skips
+with a notice. Renaming a workflow means updating that list; `scripts/tests/export-ci-otel.integration.test.ts` checks it.
+
+`ci-cd.json` shows the runs and `infra/cloud/grafana/alerts.tf` alerts on a failed run of `main`, jobs queued over 5 minutes and
+CI over 20 minutes. Projects export to the same Prometheus, so every sample carries `repository`, and the dashboard and the
+`repository` variable of the alerts select this one.
 
 ## Bootstrap (OpenTofu)
 
