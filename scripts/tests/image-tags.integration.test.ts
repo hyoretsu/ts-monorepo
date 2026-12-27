@@ -55,33 +55,30 @@ const tag = (matrix: string) =>
 		REPOSITORY: "ghcr.io/Owner/app",
 	});
 
-test("built images of every variant become nightly; unaffected ones only get the commit's tag", () => {
+test("built images are variant-agnostic and become nightly; unaffected ones only get the commit's tag", () => {
 	const { builds, matrix } = plan({
 		TARGET: "affected",
 		TASKS: '{"build":["frontend"]}',
 		VARIANTS: "one\ntwo",
 	});
-	expect(JSON.parse(matrix)).toHaveLength(6);
-	expect(JSON.parse(builds).map((item: { variant: { slug: string } }) => item.variant.slug)).toEqual([
-		"one",
-		"two",
-	]);
-	writeFileSync(join(folder, "digests/frontend-one"), `${digest("b")}\n`);
-	writeFileSync(join(folder, "digests/frontend-two"), `${digest("c")}\n`);
+	expect(JSON.parse(matrix)).toHaveLength(3);
+	expect(
+		JSON.parse(builds).map((item: { service: string; variant: { slug: string } }) => [
+			item.service,
+			item.variant.slug,
+		]),
+	).toEqual([["frontend", ""]]);
+	writeFileSync(join(folder, "digests/frontend"), `${digest("b")}\n`);
 	expect(tag(matrix).exitCode).toBe(0);
 	const created = readFileSync(join(folder, "created"), "utf8").trim().split("\n");
 	const image = (name: string) => `ghcr.io/owner/app_${name}`;
-	expect(created).toHaveLength(6);
+	expect(created).toHaveLength(3);
 	expect(created).toContain(
-		`buildx imagetools create --tag ${image("backend-one")}:sha-${sha} ${image("backend-one")}@${digest("a")}`,
+		`buildx imagetools create --tag ${image("backend")}:sha-${sha} ${image("backend")}@${digest("a")}`,
 	);
-	for (const [name, source] of [
-		["frontend-one", "b"],
-		["frontend-two", "c"],
-	] as const)
-		expect(created).toContain(
-			`buildx imagetools create --tag ${image(name)}:sha-${sha} --tag ${image(name)}:nightly ${image(name)}@${digest(source)}`,
-		);
+	expect(created).toContain(
+		`buildx imagetools create --tag ${image("frontend")}:sha-${sha} --tag ${image("frontend")}:nightly ${image("frontend")}@${digest("b")}`,
+	);
 });
 
 test("no tag moves when one image is missing", () => {

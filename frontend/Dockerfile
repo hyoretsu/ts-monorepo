@@ -24,17 +24,13 @@ WORKDIR /app
 # Vite inlines VITE_* vars at build time. The API and CDN URLs are not among them: the deployment provides
 # /public/config.js (see frontend/public/config.js).
 ARG VITE_APP_URL=http://localhost:3000
-ARG VARIANT
-ENV VARIANT=${VARIANT}
 ARG NODE_ENV=production
 
 ENV VITE_APP_URL=${VITE_APP_URL}
 ENV NODE_ENV=${NODE_ENV}
 
 COPY . .
-# Database branding can change independently of source or selection.
-ARG BRANDING_REVISION
-RUN --mount=type=secret,id=DATABASE_URL,env=DATABASE_URL bunx turbo -F frontend build
+RUN bunx turbo -F frontend build
 
 FROM ghcr.io/static-web-server/static-web-server:2 AS runtime
 

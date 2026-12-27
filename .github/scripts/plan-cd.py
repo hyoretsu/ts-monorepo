@@ -29,19 +29,20 @@ def build_number():
     """
     return int(time.time()) // 10
 
-def plan_images(selected):
+def plan_images():
     affected = json.loads(os.environ["TASKS"]).get("build", [])
     target = os.environ.get("TARGET", "affected")
     services = [("backend", "backend", "backend/Dockerfile"),
                 ("worker", "backend", "backend/Dockerfile.worker"),
                 ("frontend", "frontend", "frontend/Dockerfile")]
+    # Docker images are variant-agnostic: branding is resolved at runtime via VARIANT env / GET /branding.
+    default_variant = {"slug": "", "suffix": ""}
     matrix = []
     for service, package, dockerfile in services:
-        for variant in selected:
-            build = target in ("all", service) or target == "affected" and package in affected
-            # Unaffected: identical to the current nightly, so it only needs this commit's sha tag.
-            if build or target == "affected":
-                matrix.append(dict(service=service, dockerfile=dockerfile, variant=variant, build=build))
+        build = target in ("all", service) or target == "affected" and package in affected
+        # Unaffected: identical to the current nightly, so it only needs this commit's sha tag.
+        if build or target == "affected":
+            matrix.append(dict(service=service, dockerfile=dockerfile, variant=default_variant, build=build))
     return {"matrix": matrix, "builds": [item for item in matrix if item["build"]]}
 
 def plan_apps(selected):
@@ -99,7 +100,7 @@ def plan():
     selected = variants()
     outputs = {"variants": selected}
     if os.environ.get("CD_MODE", "images") == "images":
-        outputs.update(plan_images(selected))
+        outputs.update(plan_images())
     else:
         outputs.update(plan_apps(selected))
     return outputs

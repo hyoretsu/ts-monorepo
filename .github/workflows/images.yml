@@ -76,9 +76,6 @@ jobs:
           build-args: |
             NODE_ENV=production
             VITE_APP_URL=${{ env.VITE_APP_URL }}
-            VARIANT=${{ matrix.variant.slug }}
-            BRANDING_REVISION=${{ github.run_id }}-${{ github.run_attempt }}
-          secrets: DATABASE_URL=${{ env.DATABASE_URL }}
           # Registry cache lives as an image in GHCR: no 10 GB GitHub cache quota to evict
           # it, and layers are shared by every branch.
           cache-from: type=registry,ref=${{ steps.image.outputs.name }}:buildcache

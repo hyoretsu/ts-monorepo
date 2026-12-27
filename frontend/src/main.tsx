@@ -15,6 +15,8 @@ import "./globals.css";
 import { useThemeStore } from "./stores/theme";
 
 useThemeStore.getState().initializeTheme();
+// Carrega a identidade visual da revista do backend (sobrescreve os defaults estáticos).
+void useThemeStore.getState().fetchBranding();
 
 const router = createRouter({
 	context: {
