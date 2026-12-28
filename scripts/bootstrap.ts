@@ -18,6 +18,10 @@
  * exist yet it creates them, grants them on the SOPS files and stores them as the GitHub secrets SOPS_AGE_KEY_STAGING/PRODUCTION
  * (nothing is generated when they exist; pass `--no-keys` to skip the step). The private keys never enter the OpenTofu state.
  *
+ * `apply` and `adopt` then create any GitHub App whose id/private key is not yet stored in
+ * `infra/cloud/bootstrap.enc.env` (scripts/github-apps.ts `--if-missing`), confirming each new app in the browser. When every app
+ * already exists nothing is printed and the step is skipped entirely; pass `--no-apps` to skip it without checking.
+ *
  * After a successful `apply` or `adopt` it runs scripts/infra-outputs.ts, which saves the outputs of the environments already applied
  * to `tmp/infra/<env>.env`.
  *
