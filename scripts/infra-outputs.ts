@@ -34,11 +34,11 @@ export function outputsToEnv(outputs: TofuOutputs): string {
 		return typeof value === "string" && value ? value : undefined;
 	};
 	const fields = [
-		["WEBHOOK_URL", "webhook_url"],
-		["WEBHOOK_QUEUE_URL", "queue_url"],
 		["AWS_ACCESS_KEY_ID", "worker_access_key_id"],
-		["AWS_SECRET_ACCESS_KEY", "worker_secret_access_key"],
 		["AWS_REGION", "region"],
+		["AWS_SECRET_ACCESS_KEY", "worker_secret_access_key"],
+		["WEBHOOK_QUEUE_URL", "queue_url"],
+		["WEBHOOK_URL", "webhook_url"],
 	] as const;
 	const values = fields.map(([key, output]) => [key, output, read(output)] as const);
 	const missing = values.filter(([, , value]) => !value).map(([, output]) => output);
