@@ -386,6 +386,8 @@ bun -F sql migrate:deploy
 bun run dev
 ```
 
+Joining a project that uses the encrypted secrets, or making a copy of the template your own? `bun run onboard` sets up your key, access, local variables and cloud accounts step by step ([guide](docs/development/onboarding.md)).
+
 The API runs on port 3333 and the web app on port 5173. A warning about a missing SOPS key is expected if you have not set one up.
 
 To run the integration and end-to-end tests, use Docker with a local socket:

@@ -8,6 +8,7 @@
 		"dotenv-unquote.ts",
 		"fix-ci.ts",
 		"github-apps.ts",
+		"onboard.ts",
 		"prune-caches.ts",
 		"secrets-env.ts",
 		"testing/*.ts"
